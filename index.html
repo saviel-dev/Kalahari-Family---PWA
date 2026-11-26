@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#F8F5EF" />
+    <title>Kalahari Family — A calmer way to run family life</title>
+
+    <!-- Metadatos de la marca e iconos -->
+    <link rel="icon" type="image/svg+xml" href="/src/assets/logo.svg" />
+    <link rel="apple-touch-icon" href="/src/assets/logo.svg" />
+    <meta
+      name="description"
+      content="Bring people, places, tasks, events, and everyday requests into one trusted home—guided by Kalahari Coach."
+    />
+
+    <!-- Open Graph / Redes Sociales -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Kalahari Family — A calmer way to run family life" />
+    <meta
+      property="og:description"
+      content="Bring people, places, tasks, events, and everyday requests into one trusted home—guided by Kalahari Coach."
+    />
+    <meta property="og:image" content="/src/assets/logo.svg" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Kalahari Family — A calmer way to run family life" />
+    <meta
+      name="twitter:description"
+      content="Bring people, places, tasks, events, and everyday requests into one trusted home—guided by Kalahari Coach."
+    />
+    <meta name="twitter:image" content="/src/assets/logo.svg" />
+
+    <!-- Fuentes originales para conservar la identidad visual de la interfaz. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind se conserva para mantener las clases y el diseño originales. -->
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                terracotta: "#9E5338",
+                "terracotta-hover": "#8B472F",
+                accent: "#B05D3B",
+                charcoal: "#231B18",
+                muted: "#6E6661",
+                micro: "#7C7671",
+                mint: "#5DAA9E",
+              },
+            },
+            fontFamily: {
+              serif: ['"Newsreader"', "serif"],
+              sans: ['"Plus Jakarta Sans"', "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="min-h-screen flex flex-col justify-between selection:bg-stone-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

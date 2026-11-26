@@ -1,0 +1,88 @@
+body {
+  position: relative;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background-color: #F8F5EF;
+  color: #231B18;
+  font-family: "Plus Jakarta Sans", sans-serif;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+/* Iluminación atmosférica multicapa de la interfaz original. */
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      circle at 92% 20%,
+      rgba(238, 209, 194, 0.55) 0%,
+      rgba(248, 245, 239, 0) 58%
+    ),
+    radial-gradient(
+      circle at 6% 82%,
+      rgba(220, 227, 218, 0.6) 0%,
+      rgba(248, 245, 239, 0) 45%
+    ),
+    #F8F5EF;
+}
+
+/* Ajuste óptico de los titulares con tipografía serif. */
+.headline-font {
+  font-family: "Newsreader", Georgia, serif;
+  letter-spacing: -0.025em;
+}
+
+/* Preparación inicial para elementos animados con Anime.js */
+.anim-enter {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* Animaciones de entrada suaves para el modal (Estilo Origin UI) */
+@keyframes modalBackdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalContentZoomIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.modal-backdrop-animate {
+  animation: modalBackdropFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.modal-content-animate {
+  animation: modalContentZoomIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-enter,
+  .ambient-bg,
+  .modal-backdrop-animate,
+  .modal-content-animate {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+}
