@@ -9,24 +9,24 @@ import {
   Calendar,
   ShieldCheck,
   Search,
-  Building2,
   Users,
   Clock,
   MapPin,
   CheckCircle2,
   Circle,
   Trash2,
+  Pencil,
   Check,
   X,
   ArrowRight,
   SlidersHorizontal,
-  Activity,
   RotateCcw,
 } from "lucide-react";
 import { EVENT_CATEGORIES } from "../../../data/dashboardData";
 import ManagementActivityModal from "../management/ManagementActivityModal";
 import DepartmentWorkspace from "../management/DepartmentWorkspace";
-import SummaryMetricCard from "../ui/SummaryMetricCard";
+import StatusStatCard from "../ui/StatusStatCard";
+import { useI18n } from "../../../i18n/I18nContext";
 
 export default function ManagementView({
   user,
@@ -46,12 +46,15 @@ export default function ManagementView({
   onUpdateIssueNote,
   onCycleMaintenanceStatus,
   onToggleAttendance,
+  onUpdateEvent,
+  onDeleteEvent,
   onApprove,
   onReject,
   onAskCoach,
 }) {
-  const userRole = user?.role || "admin";
-  const currentUserName = user?.name || "Carlos Morales";
+  const { t } = useI18n();
+  const userRole = user?.role || "family";
+  const currentUserName = user?.name || "";
   const canManageApprovals = userRole !== "family";
 
   // Área activa del Centro de Trabajo (incluye Departamentos y Actividad para evitar sobrecarga)
@@ -79,6 +82,8 @@ export default function ManagementView({
   // Nota rápida en incidencias críticas
   const [editingIssueId, setEditingIssueId] = useState(null);
   const [issueNoteText, setIssueNoteText] = useState("");
+  const [editingEventId, setEditingEventId] = useState(null);
+  const [eventEditForm, setEventEditForm] = useState({ title: "", date: "", time: "", location: "" });
 
   const allResponsibles = useMemo(() => {
     const names = new Set();
@@ -283,15 +288,65 @@ export default function ManagementView({
     );
   }
 
-  // Indicadores compactos con paleta Kalahari
+  // Cards de estado horizontales para navegar entre áreas operativas
   const kpiCards = [
-    { id: "tasks", title: "Tareas pendientes", value: summaryStats.pendingTasks, icon: CheckSquare, color: "text-[#A35232]", area: "tasks" },
-    { id: "projects", title: "Proyectos activos", value: summaryStats.activeProjects, icon: FolderKanban, color: "text-[#2F6F4E]", area: "projects" },
-    { id: "issues", title: "Incidencias críticas", value: summaryStats.openIssues, icon: AlertOctagon, color: "text-[#B91C1C]", area: "issues" },
-    { id: "maintenance", title: "Mantenimiento", value: summaryStats.openMaintenance, icon: Wrench, color: "text-[#B45309]", area: "maintenance" },
-    { id: "events", title: "Actividades", value: summaryStats.scheduledEvents, icon: Calendar, color: "text-[#231B18]", area: "events" },
+    {
+      id: "tasks",
+      title: "Tareas pendientes",
+      value: summaryStats.pendingTasks,
+      badge: "Activas",
+      icon: CheckSquare,
+      iconBoxClass: "bg-amber-500 text-white shadow-amber-500/20",
+      area: "tasks",
+    },
+    {
+      id: "projects",
+      title: "Proyectos activos",
+      value: summaryStats.activeProjects,
+      badge: "En curso",
+      icon: FolderKanban,
+      iconBoxClass: "bg-indigo-500 text-white shadow-indigo-500/20",
+      area: "projects",
+    },
+    {
+      id: "issues",
+      title: "Incidencias críticas",
+      value: summaryStats.openIssues,
+      badge: "Urgentes",
+      icon: AlertOctagon,
+      iconBoxClass: "bg-rose-500 text-white shadow-rose-500/20",
+      area: "issues",
+    },
+    {
+      id: "maintenance",
+      title: "Mantenimiento",
+      value: summaryStats.openMaintenance,
+      badge: "Soporte",
+      icon: Wrench,
+      iconBoxClass: "bg-[#A35232] text-white shadow-[#A35232]/20",
+      area: "maintenance",
+    },
+    {
+      id: "events",
+      title: "Actividades",
+      value: summaryStats.scheduledEvents,
+      badge: "Eventos",
+      icon: Calendar,
+      iconBoxClass: "bg-blue-500 text-white shadow-blue-500/20",
+      area: "events",
+    },
     ...(canManageApprovals
-      ? [{ id: "approvals", title: "Aprobaciones", value: summaryStats.pendingApprovals, icon: ShieldCheck, color: "text-[#A35232]", area: "approvals" }]
+      ? [
+          {
+            id: "approvals",
+            title: "Aprobaciones",
+            value: summaryStats.pendingApprovals,
+            badge: "Revisión",
+            icon: ShieldCheck,
+            iconBoxClass: "bg-emerald-500 text-white shadow-emerald-500/20",
+            area: "approvals",
+          },
+        ]
       : []),
   ];
 
@@ -301,11 +356,6 @@ export default function ManagementView({
     { id: "issues", label: "Incidencias", count: filteredIssues.length, icon: AlertOctagon, alert: summaryStats.openIssues > 0 },
     { id: "maintenance", label: "Mantenimiento", count: filteredMaintenance.length, icon: Wrench },
     { id: "events", label: "Eventos", count: filteredEvents.length, icon: Calendar },
-    ...(canManageApprovals
-      ? [{ id: "approvals", label: "Aprobaciones", count: filteredApprovals.length, icon: ShieldCheck }]
-      : []),
-    { id: "departments", label: "Departamentos", count: filteredDepartments.length, icon: Building2 },
-    { id: "activity", label: "Actividad", count: activityLog.length, icon: Activity },
   ];
 
   const renderPriorityBadge = (priority) => {
@@ -336,10 +386,10 @@ export default function ManagementView({
       <section className="bg-white border border-[#E5DFD7] rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="headline-font text-xl sm:text-2xl font-bold text-[#231B18] leading-tight">
-            Gestión
+            {t("management.title")}
           </h1>
           <p className="text-xs text-[#6E655E] mt-0.5">
-            Organiza las operaciones, coordina equipos y mantén bajo control las actividades de Kalahari.
+            {t("management.subtitle")}
           </p>
         </div>
 
@@ -365,27 +415,26 @@ export default function ManagementView({
       </section>
 
       {/* 2. RESUMEN OPERATIVO COMPACTO */}
-      <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
-        {kpiCards.map((card) => {
-          const isSelected = activeArea === card.area;
-          return (
-            <SummaryMetricCard
-              key={card.id}
-              label={card.title}
-              value={card.value}
-              icon={card.icon}
-              color={card.color}
-              active={isSelected}
-              onClick={() => setActiveArea(card.area)}
-            />
-          );
-        })}
+      <section className="grid grid-cols-1 gap-2.5 overflow-visible px-2 py-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 xl:gap-4">
+        {kpiCards.map((card) => (
+          <StatusStatCard
+            key={card.id}
+            label={card.title}
+            count={card.value}
+            badge={card.badge}
+            icon={card.icon}
+            iconBoxClass={card.iconBoxClass}
+            active={activeArea === card.area}
+            compact
+            onClick={() => setActiveArea(card.area)}
+          />
+        ))}
       </section>
 
       {/* 3. CENTRO DE TRABAJO UNIFICADO (con buscador + filtros opcionales + pestañas) */}
       <section className="bg-white border border-[#E5DFD7] rounded-xl overflow-hidden">
         {/* Barra de pestañas limpia */}
-        <div className="px-3 pt-2.5 border-b border-[#E5DFD7] bg-[#FAF7F3] flex items-center gap-1 overflow-x-auto">
+        <div className="px-3 pt-2.5 border-b border-[#E5DFD7] bg-[#FAF7F3] flex items-center gap-1 overflow-x-auto overflow-y-hidden">
           {workTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeArea === tab.id;
@@ -971,41 +1020,129 @@ export default function ManagementView({
                   {filteredEvents.map((evt) => (
                     <div
                       key={evt.id}
-                      className="border border-[#E5DFD7] rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="border border-[#E5DFD7] rounded-lg p-3.5 space-y-2.5"
                     >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#231B18] text-white">
-                            {evt.category || "Evento"}
-                          </span>
-                          <span className="text-[11px] font-semibold text-[#A35232]">
-                            {evt.date} • {evt.time}
-                          </span>
-                        </div>
-                        <p className="text-xs font-bold text-[#231B18]">{evt.title}</p>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#6E655E]">
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3 h-3" />
-                            {evt.location}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="w-3 h-3" />
-                            {Array.isArray(evt.participants)
-                              ? evt.participants.join(", ")
-                              : evt.participants}
-                          </span>
-                        </div>
-                      </div>
+                      {editingEventId === evt.id ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            if (eventEditForm.title.trim()) {
+                              onUpdateEvent?.(evt.id, {
+                                title: eventEditForm.title.trim(),
+                                date: eventEditForm.date,
+                                time: eventEditForm.time,
+                                location: eventEditForm.location.trim(),
+                              });
+                            }
+                            setEditingEventId(null);
+                          }}
+                          className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center"
+                        >
+                          <input
+                            type="text"
+                            value={eventEditForm.title}
+                            onChange={(e) => setEventEditForm((p) => ({ ...p, title: e.target.value }))}
+                            placeholder="Título del evento"
+                            className="sm:col-span-2 px-2.5 py-1.5 text-xs border border-[#A35232] rounded-md focus:outline-none"
+                          />
+                          <input
+                            type="date"
+                            value={eventEditForm.date}
+                            onChange={(e) => setEventEditForm((p) => ({ ...p, date: e.target.value }))}
+                            className="px-2.5 py-1.5 text-xs border border-[#DDD5CB] rounded-md"
+                          />
+                          <input
+                            type="text"
+                            value={eventEditForm.location}
+                            onChange={(e) => setEventEditForm((p) => ({ ...p, location: e.target.value }))}
+                            placeholder="Ubicación"
+                            className="px-2.5 py-1.5 text-xs border border-[#DDD5CB] rounded-md"
+                          />
+                          <div className="sm:col-span-4 flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingEventId(null)}
+                              className="px-2.5 py-1 rounded text-xs text-[#6E655E] border border-[#DDD5CB]"
+                            >
+                              {t("common.cancel")}
+                            </button>
+                            <button
+                              type="submit"
+                              className="px-3 py-1 rounded bg-[#2F6F4E] text-white text-xs font-semibold"
+                            >
+                              {t("common.save")}
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#231B18] text-white">
+                                {evt.category || "Evento"}
+                              </span>
+                              <span className="text-[11px] font-semibold text-[#A35232]">
+                                {evt.date} • {evt.time}
+                              </span>
+                            </div>
+                            <p className="text-xs font-bold text-[#231B18]">{evt.title}</p>
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#6E655E]">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3" />
+                                {evt.location}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Users className="w-3 h-3" />
+                                {Array.isArray(evt.participants)
+                                  ? evt.participants.join(", ")
+                                  : evt.participants}
+                              </span>
+                            </div>
+                          </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onToggleAttendance(evt.id)}
-                        className={`px-3 py-1.5 rounded-md text-[11px] font-semibold text-white flex-shrink-0 ${
-                          evt.status === "confirmed" ? "bg-[#2F6F4E]" : "bg-[#A35232]"
-                        }`}
-                      >
-                        {evt.status === "confirmed" ? "Confirmado" : "Confirmar"}
-                      </button>
+                          <div className="flex items-center gap-1.5 flex-shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onToggleAttendance(evt.id)}
+                              className={`px-3 py-1.5 rounded-md text-[11px] font-semibold text-white ${
+                                evt.status === "confirmed" ? "bg-[#2F6F4E]" : "bg-[#A35232]"
+                              }`}
+                            >
+                              {evt.status === "confirmed" ? "Confirmado" : "Confirmar"}
+                            </button>
+                            {onUpdateEvent && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingEventId(evt.id);
+                                  setEventEditForm({
+                                    title: evt.title || "",
+                                    date: evt.date || "",
+                                    time: evt.time || "",
+                                    location: evt.location || "",
+                                  });
+                                }}
+                                aria-label={`${t("common.edit")} ${evt.title}`}
+                                className="p-1.5 rounded-md border border-[#DDD5CB] text-[#6E655E] hover:text-[#A35232]"
+                                title={t("common.edit")}
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {onDeleteEvent && (
+                              <button
+                                type="button"
+                                onClick={() => onDeleteEvent(evt.id)}
+                                aria-label={`${t("common.delete")} ${evt.title}`}
+                                className="p-1.5 rounded-md border border-[#DDD5CB] text-[#6E655E] hover:bg-[#B91C1C] hover:border-[#B91C1C] hover:text-white transition-colors"
+                                title={t("common.delete")}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

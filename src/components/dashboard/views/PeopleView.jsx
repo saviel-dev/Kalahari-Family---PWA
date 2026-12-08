@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   Activity,
   Bot,
@@ -9,14 +9,14 @@ import {
   Phone,
   Plus,
   Search,
+  Trash2,
   Users,
   UserRound,
   X,
 } from "lucide-react";
-import SummaryMetricCard from "../ui/SummaryMetricCard";
+import StatusStatCard from "../ui/StatusStatCard";
+import { useI18n } from "../../../i18n/I18nContext";
 
-const PERSON_STORAGE_KEY = "kalahari_people_v1";
-const TEAM_STORAGE_KEY = "kalahari_teams_v1";
 const CATEGORIES = [
   "Miembro del hogar",
   "Familia extendida",
@@ -26,135 +26,6 @@ const CATEGORIES = [
   "Proveedor",
   "Por confirmar",
 ];
-
-const INITIAL_PEOPLE = [
-  {
-    id: "person-carlos-morales",
-    name: "Carlos Morales",
-    preferredName: "Carlos",
-    category: "Miembro del hogar",
-    role: "Administración y coordinación",
-    departments: ["Household Operations", "Finance", "Transportation"],
-    phone: "+258 84 000 1001",
-    location: "Sede Kalahari",
-    status: "Activo",
-  },
-  {
-    id: "person-maria-morales",
-    name: "María Morales",
-    preferredName: "María",
-    category: "Miembro del hogar",
-    role: "Coordinación del hogar y escuela",
-    departments: ["Household Operations", "School", "Purchasing"],
-    phone: "+258 84 000 1002",
-    location: "Sede Kalahari",
-    status: "Activo",
-  },
-  {
-    id: "person-manuel-rivas",
-    name: "Manuel Rivas",
-    preferredName: "Manuel",
-    category: "Empleado",
-    role: "Coordinación de mantenimiento y agricultura",
-    departments: ["Maintenance", "Gardening & Agriculture"],
-    phone: "+258 84 000 1003",
-    location: "Micondo",
-    status: "Activo",
-  },
-  {
-    id: "person-abdou-diallo",
-    name: "Abdou Diallo",
-    preferredName: "Abdou",
-    category: "Contratista independiente",
-    role: "Coordinación de construcción",
-    departments: ["Construction"],
-    phone: "+258 84 000 1004",
-    location: "Micondo",
-    status: "Activo",
-  },
-  {
-    id: "person-pedro-silva",
-    name: "Pedro Silva",
-    preferredName: "Pedro",
-    category: "Prestador de servicios",
-    role: "Mantenimiento y seguridad",
-    departments: ["Maintenance", "Safety"],
-    phone: "+258 84 000 1005",
-    location: "Micondo",
-    status: "Activo",
-  },
-  {
-    id: "person-camila-vargas",
-    name: "Camila Vargas",
-    preferredName: "Camila",
-    category: "Empleado",
-    role: "Producción agrícola",
-    departments: ["Gardening & Agriculture", "Egg Production"],
-    phone: "+258 84 000 1006",
-    location: "Granja Kalahari",
-    status: "Activo",
-  },
-  {
-    id: "person-juan-perez",
-    name: "Juan Pérez",
-    preferredName: "Juan",
-    category: "Empleado",
-    role: "Transporte y compras",
-    departments: ["Transportation", "Purchasing"],
-    phone: "+258 84 000 1007",
-    location: "Sede Kalahari",
-    status: "Activo",
-  },
-  {
-    id: "person-laura-dominguez",
-    name: "Laura Domínguez",
-    preferredName: "Laura",
-    category: "Empleado",
-    role: "Administración y compras",
-    departments: ["Finance", "Purchasing", "Mini Market"],
-    phone: "+258 84 000 1008",
-    location: "Sede Kalahari",
-    status: "Activo",
-  },
-];
-
-const INITIAL_TEAMS = [
-  {
-    id: "team-maintenance",
-    name: "Equipo de mantenimiento",
-    department: "Maintenance",
-    leaderId: "person-manuel-rivas",
-    memberIds: ["person-manuel-rivas", "person-pedro-silva"],
-    responsibilities: "Mantenimiento preventivo y atención de incidencias.",
-  },
-  {
-    id: "team-agriculture",
-    name: "Equipo de agricultura",
-    department: "Gardening & Agriculture",
-    leaderId: "person-camila-vargas",
-    memberIds: ["person-manuel-rivas", "person-camila-vargas"],
-    responsibilities: "Coordinar las actividades agrícolas y de producción.",
-  },
-  {
-    id: "team-household",
-    name: "Operaciones del hogar",
-    department: "Household Operations",
-    leaderId: "person-carlos-morales",
-    memberIds: ["person-carlos-morales", "person-maria-morales"],
-    responsibilities: "Organizar las operaciones y necesidades del hogar.",
-  },
-];
-
-function loadStored(key, fallback) {
-  try {
-    const stored = localStorage.getItem(key);
-    if (!stored) return fallback;
-    const parsed = JSON.parse(stored);
-    return Array.isArray(parsed) ? parsed : fallback;
-  } catch {
-    return fallback;
-  }
-}
 
 function initials(name = "") {
   return name
@@ -413,7 +284,7 @@ function DepartmentModal({ department, onClose, onSave }) {
   );
 }
 
-function PersonProfile({ person, teams, onClose, onEdit, onAskCoach }) {
+function PersonProfile({ person, teams, onClose, onEdit, onDelete, onAskCoach }) {
   const memberships = teams.filter((team) => team.memberIds.includes(person.id));
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center overflow-y-auto p-3 sm:p-5" role="dialog" aria-modal="true" aria-labelledby="profile-title">
@@ -445,7 +316,14 @@ function PersonProfile({ person, teams, onClose, onEdit, onAskCoach }) {
         </div>
         <div className="flex flex-col-reverse gap-2 border-t border-[#E8E0D8] px-5 py-4 sm:flex-row sm:justify-between sm:px-7">
           <button type="button" onClick={() => onAskCoach(`Ayúdame a consultar la información registrada de ${person.name}.`)} className="inline-flex items-center justify-center gap-2 rounded-lg border border-[#E5DFD7] px-4 py-2.5 text-xs font-semibold text-[#514740] hover:bg-[#F7F3EE]"><Bot className="h-4 w-4 text-[#A95032]" />Preguntar a Coach</button>
-          <button type="button" onClick={onEdit} className="rounded-lg bg-[#A95032] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#8F4028]">Editar perfil</button>
+          <div className="flex items-center justify-end gap-2">
+            {onDelete && (
+              <button type="button" onClick={onDelete} className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-[#B91C1C] hover:bg-red-50">
+                <Trash2 className="h-3.5 w-3.5" /> Eliminar
+              </button>
+            )}
+            <button type="button" onClick={onEdit} className="rounded-lg bg-[#A95032] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#8F4028]">Editar perfil</button>
+          </div>
         </div>
       </section>
     </div>
@@ -453,17 +331,23 @@ function PersonProfile({ person, teams, onClose, onEdit, onAskCoach }) {
 }
 
 export default function PeopleView({
+  people = [],
+  teams = [],
   departments = [],
   tasks = [],
   projects = [],
   issues = [],
   onAskCoach = () => {},
   onSaveDepartment,
+  onDeleteDepartment,
+  onSavePeople = () => Promise.resolve(false),
+  onSaveTeams = () => Promise.resolve(false),
 }) {
-  const [people, setPeople] = useState(() => loadStored(PERSON_STORAGE_KEY, INITIAL_PEOPLE));
-  const [teams, setTeams] = useState(() => loadStored(TEAM_STORAGE_KEY, INITIAL_TEAMS));
+  const { t } = useI18n();
   const [activeTab, setActiveTab] = useState("people");
+  const [activeOrganizationTab, setActiveOrganizationTab] = useState("teams");
   const [search, setSearch] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState("Todas las categorías");
   const [statusFilter, setStatusFilter] = useState("Todos los estados");
   const [departmentFilter, setDepartmentFilter] = useState("Todos los departamentos");
@@ -475,20 +359,24 @@ export default function PeopleView({
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [storageError, setStorageError] = useState("");
 
-  useEffect(() => {
-    const errors = [];
-    try {
-      localStorage.setItem(PERSON_STORAGE_KEY, JSON.stringify(people));
-    } catch (error) {
-      errors.push(`personas: ${error.message}`);
-    }
-    try {
-      localStorage.setItem(TEAM_STORAGE_KEY, JSON.stringify(teams));
-    } catch (error) {
-      errors.push(`equipos: ${error.message}`);
-    }
-    setStorageError(errors.length ? `No se pudieron guardar los cambios de ${errors.join(" y ")}.` : "");
-  }, [people, teams]);
+  const trackSave = (savePromise, collectionLabel) => {
+    Promise.resolve(savePromise)
+      .then((saved) => {
+        setStorageError(
+          saved ? "" : `No se pudieron guardar los cambios de ${collectionLabel}.`
+        );
+      })
+      .catch((error) => {
+        setStorageError(
+          `No se pudieron guardar los cambios de ${collectionLabel}: ${error.message}`
+        );
+      });
+  };
+
+  const updatePeople = (updater) =>
+    trackSave(onSavePeople(updater), "personas");
+  const updateTeams = (updater) =>
+    trackSave(onSaveTeams(updater), "equipos");
 
   const filteredPeople = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("es");
@@ -518,22 +406,42 @@ export default function PeopleView({
   const servicePeople = people.filter((person) => ["Empleado", "Contratista independiente", "Prestador de servicios"].includes(person.category)).length;
   const supplierPeople = people.filter((person) => person.category === "Proveedor").length;
   const locations = [...new Set(people.map((person) => person.location).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  const activeFilterCount = [
+    categoryFilter !== "Todas las categorías",
+    statusFilter !== "Todos los estados",
+    departmentFilter !== "Todos los departamentos",
+    teamFilter !== "Todos los equipos",
+    locationFilter !== "Todas las ubicaciones",
+  ].filter(Boolean).length;
 
   const savePerson = (form) => {
     if (form.id) {
-      setPeople((current) => current.map((person) => person.id === form.id ? form : person));
+      updatePeople((current) =>
+        current.map((person) => (person.id === form.id ? form : person))
+      );
     } else {
-      setPeople((current) => [{ ...form, id: makeId("person") }, ...current]);
+      updatePeople((current) => [{ ...form, id: makeId("person") }, ...current]);
     }
     setPersonModal(null);
     setSelectedPerson(null);
   };
 
+  const deletePerson = (personId) => {
+    updatePeople((current) => current.filter((person) => person.id !== personId));
+    setSelectedPerson((current) => (current?.id === personId ? null : current));
+  };
+
+  const deleteTeam = (teamId) => {
+    updateTeams((current) => current.filter((team) => team.id !== teamId));
+  };
+
   const saveTeam = (form) => {
     if (form.id) {
-      setTeams((current) => current.map((team) => team.id === form.id ? form : team));
+      updateTeams((current) =>
+        current.map((team) => (team.id === form.id ? form : team))
+      );
     } else {
-      setTeams((current) => [{ ...form, id: makeId("team") }, ...current]);
+      updateTeams((current) => [{ ...form, id: makeId("team") }, ...current]);
     }
     setTeamModal(null);
   };
@@ -541,7 +449,7 @@ export default function PeopleView({
   const saveDepartment = (department) => {
     const previousName = departmentModal?.name;
     if (previousName && previousName !== department.name) {
-      setPeople((current) =>
+      updatePeople((current) =>
         current.map((person) => ({
           ...person,
           departments: (person.departments || []).map((name) =>
@@ -549,7 +457,7 @@ export default function PeopleView({
           ),
         }))
       );
-      setTeams((current) =>
+      updateTeams((current) =>
         current.map((team) =>
           team.department === previousName
             ? { ...team, department: department.name }
@@ -585,8 +493,8 @@ export default function PeopleView({
     <main className="flex-1 w-full space-y-4 px-4 py-4 text-[#302923] sm:px-6">
       <section className="flex flex-col gap-4 rounded-xl border border-[#E8E0D8] bg-white px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="headline-font text-xl font-semibold text-[#302923] sm:text-2xl">Personas y equipos</h1>
-          <p className="mt-1 text-xs text-[#81756D] sm:text-sm">Administra las personas, organiza equipos y coordina responsabilidades.</p>
+          <h1 className="headline-font text-xl font-semibold text-[#302923] sm:text-2xl">{t("people.title")}</h1>
+          <p className="mt-1 text-xs text-[#81756D] sm:text-sm">{t("people.subtitle")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setPersonModal({})} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#A95032] px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-[#8F4028]">
@@ -603,15 +511,13 @@ export default function PeopleView({
 
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {[
-          { label: "Total de personas", value: people.length, icon: Users, color: "text-[#A35232]" },
-          { label: "Miembros del hogar", value: householdPeople, icon: UserRound, color: "text-[#2F6F4E]" },
-          { label: "Trabajo y servicios", value: servicePeople, icon: Activity, color: "text-[#B45309]" },
-          { label: "Proveedores", value: supplierPeople, icon: Building2, color: "text-[#2563EB]" },
-          { label: "Personas activas", value: activePeople, icon: Check, color: "text-[#27804A]" },
+          { label: "Total de personas", count: people.length, icon: Users, iconBoxClass: "bg-[#A35232] text-white" },
+          { label: "Miembros del hogar", count: householdPeople, icon: UserRound, iconBoxClass: "bg-[#27804A] text-white" },
+          { label: "Trabajo y servicios", count: servicePeople, icon: Activity, iconBoxClass: "bg-[#B45309] text-white" },
+          { label: "Proveedores", count: supplierPeople, icon: Building2, iconBoxClass: "bg-[#2563EB] text-white" },
+          { label: "Personas activas", count: activePeople, icon: Check, iconBoxClass: "bg-[#27804A] text-white" },
         ].map((metric) => {
-          return (
-            <SummaryMetricCard key={metric.label} {...metric} />
-          );
+          return <StatusStatCard key={metric.label} {...metric} compact />;
         })}
       </section>
 
@@ -630,15 +536,27 @@ export default function PeopleView({
         {activeTab === "people" ? (
           <div>
             <div className="space-y-2.5 border-b border-[#E8E0D8] p-4 sm:px-5">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <label className="relative min-w-0 flex-1">
                   <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A8E84]" />
                   <input aria-label="Buscar personas" className={`${inputClass} pl-9`} placeholder="Buscar por nombre, función, departamento, equipo o ubicación..." value={search} onChange={(event) => setSearch(event.target.value)} />
                 </label>
-                <div className="grid grid-cols-2 gap-2 sm:flex">
+                <button
+                  type="button"
+                  aria-expanded={filtersOpen}
+                  aria-controls="people-filter-panel"
+                  onClick={() => setFiltersOpen((open) => !open)}
+                  className="inline-flex items-center justify-center gap-2 self-end rounded-lg border border-[#E8E0D8] bg-white px-3 py-2.5 text-xs font-medium text-[#514740] transition-colors hover:bg-[#FAF7F3] sm:self-auto"
+                >
+                  Filtros
+                  {activeFilterCount > 0 && <span className="rounded-full bg-[#A95032] px-1.5 py-0.5 text-[10px] font-semibold text-white">{activeFilterCount}</span>}
+                  <ChevronDown className={`h-3.5 w-3.5 text-[#81756D] transition-transform ${filtersOpen ? "rotate-180" : ""}`} />
+                </button>
+              </div>
+              <div id="people-filter-panel" className={`${filtersOpen ? "grid" : "hidden"} grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3`}>
                   <label className="relative">
                     <span className="sr-only">Filtrar por categoría</span>
-                    <select className={`${inputClass} appearance-none pr-8 sm:w-48`} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
+                    <select className={`${inputClass} appearance-none pr-8`} value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>
                       <option>Todas las categorías</option>
                       {CATEGORIES.map((category) => <option key={category}>{category}</option>)}
                     </select>
@@ -646,14 +564,11 @@ export default function PeopleView({
                   </label>
                   <label className="relative">
                     <span className="sr-only">Filtrar por estado</span>
-                    <select className={`${inputClass} appearance-none pr-8 sm:w-40`} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                    <select className={`${inputClass} appearance-none pr-8`} value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                       <option>Todos los estados</option><option>Activo</option><option>Inactivo</option><option>Pendiente de confirmar</option>
                     </select>
                     <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#81756D]" />
                   </label>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 <label className="relative">
                   <span className="sr-only">Filtrar por departamento</span>
                   <select className={`${inputClass} appearance-none pr-8`} value={departmentFilter} onChange={(event) => setDepartmentFilter(event.target.value)}>
@@ -670,7 +585,7 @@ export default function PeopleView({
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#81756D]" />
                 </label>
-                <label className="relative col-span-2 sm:col-span-1">
+                <label className="relative">
                   <span className="sr-only">Filtrar por ubicación</span>
                   <select className={`${inputClass} appearance-none pr-8`} value={locationFilter} onChange={(event) => setLocationFilter(event.target.value)}>
                     <option>Todas las ubicaciones</option>
@@ -678,39 +593,75 @@ export default function PeopleView({
                   </select>
                   <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#81756D]" />
                 </label>
-              </div>
-            </div>
+                  </div>
+                </div>
             <div className="flex items-center justify-between px-4 py-3 sm:px-5">
               <p className="text-xs text-[#81756D]">{filteredPeople.length} {filteredPeople.length === 1 ? "persona" : "personas"}</p>
               {(search || categoryFilter !== "Todas las categorías" || statusFilter !== "Todos los estados" || departmentFilter !== "Todos los departamentos" || teamFilter !== "Todos los equipos" || locationFilter !== "Todas las ubicaciones") && <button type="button" onClick={clearFilters} className="text-xs font-semibold text-[#A95032] hover:underline">Limpiar filtros</button>}
             </div>
             {filteredPeople.length ? (
-              <div className="grid gap-2.5 px-4 pb-4 sm:grid-cols-2 sm:px-5 lg:grid-cols-3">
-                {filteredPeople.map((person) => {
-                  const memberships = teams.filter((team) => team.memberIds.includes(person.id));
-                  return (
-                    <button key={person.id} type="button" onClick={() => setSelectedPerson(person)} className="group rounded-xl border border-[#E8E0D8] bg-white p-4 text-left transition-colors hover:border-[#CFA28F] hover:bg-[#FFFCF9]">
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[#F0E2D9] text-xs font-semibold text-[#8F4028]">{initials(person.name)}</div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="truncate text-sm font-semibold text-[#302923] group-hover:text-[#8F4028]">{person.name}</h3>
-                            <span className={`mt-1 h-2 w-2 flex-shrink-0 rounded-full ${person.status === "Activo" ? "bg-[#27804A]" : "bg-[#B8AEA5]"}`} title={person.status} />
-                          </div>
-                          <p className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-[#81756D]">{person.role || person.category}</p>
-                        </div>
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        <span className="rounded-md bg-[#F7F3EE] px-2 py-1 text-[10px] font-medium text-[#6E655E]">{person.category}</span>
-                        {memberships.slice(0, 1).map((team) => <span key={team.id} className="rounded-md border border-[#E8E0D8] px-2 py-1 text-[10px] text-[#6E655E]">{team.name}</span>)}
-                      </div>
-                      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#F0EBE5] pt-3 text-[11px] text-[#81756D]">
-                        <span className="flex min-w-0 items-center gap-1.5 truncate"><MapPin className="h-3 w-3 flex-shrink-0" />{person.location || "Ubicación pendiente"}</span>
-                        <span className="truncate">{(person.departments || [])[0] || "Sin departamento"}</span>
-                      </div>
-                    </button>
-                  );
-                })}
+              <div className="overflow-x-auto px-4 pb-4 sm:px-5">
+                <table className="w-full min-w-[880px] border-collapse text-left">
+                  <thead>
+                    <tr className="border-y border-[#E8E0D8] bg-[#FAF7F3] text-[10px] font-semibold uppercase tracking-wide text-[#81756D]">
+                      <th scope="col" className="px-3 py-2.5">Persona</th>
+                      <th scope="col" className="px-3 py-2.5">Categoría</th>
+                      <th scope="col" className="px-3 py-2.5">Equipo</th>
+                      <th scope="col" className="px-3 py-2.5">Departamento</th>
+                      <th scope="col" className="px-3 py-2.5">Ubicación</th>
+                      <th scope="col" className="px-3 py-2.5">Estado</th>
+                      <th scope="col" className="px-3 py-2.5">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredPeople.map((person) => {
+                      const memberships = teams.filter((team) => team.memberIds.includes(person.id));
+                      const statusClass = person.status === "Activo"
+                        ? "bg-[#27804A] text-white"
+                        : person.status === "Pendiente de confirmar"
+                          ? "bg-[#EA580C] text-white"
+                          : "bg-[#81756D] text-white";
+
+                      return (
+                        <tr key={person.id} className="border-b border-[#F0EBE5] transition-colors hover:bg-[#FFFCF9]">
+                          <td className="px-3 py-2.5">
+                            <button
+                              type="button"
+                              aria-label={`Abrir perfil de ${person.name}`}
+                              onClick={() => setSelectedPerson(person)}
+                              className="group -ml-1.5 flex min-w-0 items-center gap-2.5 rounded-lg p-1.5 text-left transition-colors duration-150 hover:bg-[#FAF7F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A95032]/40"
+                            >
+                              <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-[#F0E2D9] text-[10px] font-semibold text-[#8F4028] transition-colors group-hover:bg-[#A95032] group-hover:text-white">{initials(person.name)}</span>
+                              <span className="min-w-0">
+                                <span className="block truncate text-xs font-semibold text-[#302923] group-hover:text-[#8F4028] group-hover:underline">{person.name}</span>
+                                <span className="mt-0.5 block max-w-[220px] truncate text-[11px] text-[#81756D]">{person.role || "Función no registrada"}</span>
+                              </span>
+                            </button>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs text-[#514740]">{person.category}</td>
+                          <td className="max-w-[180px] px-3 py-2.5 text-xs text-[#514740]">
+                            <span className="block truncate" title={memberships.map((team) => team.name).join(", ")}>
+                              {memberships.length ? memberships.map((team) => team.name).join(", ") : "Sin equipo asignado"}
+                            </span>
+                          </td>
+                          <td className="max-w-[180px] px-3 py-2.5 text-xs text-[#514740]">
+                            <span className="block truncate">{(person.departments || [])[0] || "Sin departamento"}</span>
+                          </td>
+                          <td className="px-3 py-2.5 text-xs text-[#514740]">{person.location || "Sin ubicación"}</td>
+                          <td className="px-3 py-2.5">
+                            <span className={`inline-flex rounded-full px-2 py-1 text-[10px] font-medium ${statusClass}`}>{person.status || "Sin estado"}</span>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <div className="flex items-center gap-1.5">
+                              <button type="button" onClick={() => setPersonModal(person)} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#A95032] transition-colors hover:bg-[#FAF7F3]">{t("common.edit")}</button>
+                              <button type="button" onClick={() => deletePerson(person.id)} aria-label={`${t("common.delete")} ${person.name}`} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#B91C1C] transition-colors hover:bg-red-50">{t("common.delete")}</button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             ) : (
               <div className="px-5 py-14 text-center">
@@ -722,69 +673,128 @@ export default function PeopleView({
             )}
           </div>
         ) : (
-          <div className="space-y-6 p-4 sm:p-5">
+          <div className="space-y-4 p-4 sm:p-5">
+            <div className="flex items-center gap-1 border-b border-[#E8E0D8]" aria-label="Secciones de organización">
+              <button
+                type="button"
+                aria-pressed={activeOrganizationTab === "teams"}
+                onClick={() => setActiveOrganizationTab("teams")}
+                className={`border-b-2 px-4 py-3 text-xs font-semibold transition-colors ${activeOrganizationTab === "teams" ? "border-[#A95032] text-[#8F4028]" : "border-transparent text-[#81756D] hover:text-[#302923]"}`}
+              >
+                Equipos ({teams.length})
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeOrganizationTab === "departments"}
+                onClick={() => setActiveOrganizationTab("departments")}
+                className={`border-b-2 px-4 py-3 text-xs font-semibold transition-colors ${activeOrganizationTab === "departments" ? "border-[#A95032] text-[#8F4028]" : "border-transparent text-[#81756D] hover:text-[#302923]"}`}
+              >
+                Departamentos ({departments.length})
+              </button>
+            </div>
+            {activeOrganizationTab === "teams" ? (
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div><h2 className="text-sm font-semibold text-[#302923]">Equipos de trabajo</h2><p className="mt-0.5 text-xs text-[#81756D]">Organiza integrantes y responsabilidades por departamento.</p></div>
                 <button type="button" onClick={() => setTeamModal({})} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5DFD7] px-3 py-2 text-xs font-semibold text-[#514740] hover:bg-[#F7F3EE]"><Plus className="h-3.5 w-3.5" /> Crear equipo</button>
               </div>
               {teams.length ? (
-                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                  {teams.map((team) => {
-                    const leader = people.find((person) => person.id === team.leaderId);
-                    return (
-                      <article key={team.id} className="rounded-xl border border-[#E8E0D8] bg-white p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex min-w-0 items-start gap-2.5">
-                            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[#F5E8DF] text-[#A95032]"><Users className="h-4 w-4" /></div>
-                            <div className="min-w-0"><h3 className="truncate text-sm font-semibold text-[#302923]">{team.name}</h3><p className="mt-0.5 truncate text-xs text-[#81756D]">{team.department}</p></div>
-                          </div>
-                          <button type="button" onClick={() => setTeamModal(team)} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#A95032] hover:bg-[#FAF7F3]">Editar</button>
-                        </div>
-                        <p className="mt-3 min-h-8 text-xs leading-4 text-[#6E655E]">{team.responsibilities || "Sin responsabilidades registradas."}</p>
-                        <div className="mt-3 flex items-center justify-between border-t border-[#F0EBE5] pt-3 text-xs text-[#81756D]">
-                          <span>{team.memberIds.length} {team.memberIds.length === 1 ? "integrante" : "integrantes"}</span>
-                          <span>{leader ? `Líder: ${leader.preferredName || leader.name}` : "Sin líder"}</span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {team.memberIds.slice(0, 5).map((id) => {
-                            const member = people.find((person) => person.id === id);
-                            return member ? <span key={id} title={member.name} className="flex h-7 w-7 items-center justify-center rounded-full border border-white bg-[#F0E2D9] text-[9px] font-semibold text-[#8F4028]">{initials(member.name)}</span> : null;
-                          })}
-                          {team.memberIds.length > 5 && <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F7F3EE] text-[9px] font-semibold text-[#6E655E]">+{team.memberIds.length - 5}</span>}
-                        </div>
-                      </article>
-                    );
-                  })}
+                <div className="overflow-x-auto rounded-lg border border-[#E8E0D8]">
+                  <table className="w-full min-w-[850px] border-collapse text-left">
+                    <thead>
+                      <tr className="border-y border-[#E8E0D8] bg-[#FAF7F3] text-[10px] font-semibold uppercase tracking-wide text-[#81756D]">
+                        <th scope="col" className="px-3 py-2.5">Equipo</th>
+                        <th scope="col" className="px-3 py-2.5">Departamento</th>
+                        <th scope="col" className="px-3 py-2.5">Líder</th>
+                        <th scope="col" className="px-3 py-2.5">Integrantes</th>
+                        <th scope="col" className="px-3 py-2.5">Responsabilidades</th>
+                        <th scope="col" className="px-3 py-2.5">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {teams.map((team) => {
+                        const leader = people.find((person) => person.id === team.leaderId);
+                        return (
+                          <tr key={team.id} className="border-b border-[#F0EBE5] transition-colors hover:bg-[#FFFCF9]">
+                            <td className="px-3 py-2.5 text-xs font-semibold text-[#302923]">{team.name}</td>
+                            <td className="px-3 py-2.5 text-xs text-[#514740]">{team.department || "Sin departamento"}</td>
+                            <td className="px-3 py-2.5 text-xs text-[#514740]">{leader ? leader.preferredName || leader.name : "Sin líder"}</td>
+                            <td className="px-3 py-2.5 text-xs text-[#514740]">
+                              {team.memberIds.length} {team.memberIds.length === 1 ? "integrante" : "integrantes"}
+                            </td>
+                            <td className="max-w-[280px] px-3 py-2.5 text-xs text-[#6E655E]">
+                              <span className="block truncate" title={team.responsibilities || "Sin responsabilidades registradas."}>
+                                {team.responsibilities || "Sin responsabilidades registradas."}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center gap-1.5">
+                                <button type="button" onClick={() => setTeamModal(team)} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#A95032] transition-colors hover:bg-[#FAF7F3]">{t("common.edit")}</button>
+                                <button type="button" onClick={() => deleteTeam(team.id)} aria-label={`${t("common.delete")} ${team.name}`} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#B91C1C] transition-colors hover:bg-red-50">{t("common.delete")}</button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               ) : <p className="rounded-lg border border-dashed border-[#D8CFC5] px-4 py-8 text-center text-xs text-[#81756D]">Todavía no hay equipos. Crea uno para empezar.</p>}
             </section>
-
+            ) : (
             <section>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div><h2 className="text-sm font-semibold text-[#302923]">Departamentos</h2><p className="mt-0.5 text-xs text-[#81756D]">Responsables, integrantes y actividad operativa.</p></div>
                 <button type="button" onClick={() => setDepartmentModal({})} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5DFD7] px-3 py-2 text-xs font-semibold text-[#514740] hover:bg-[#F7F3EE]"><Plus className="h-3.5 w-3.5" /> Añadir departamento</button>
               </div>
-              <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                {departments.map((department) => {
-                  const stats = departmentStats(department);
-                  return (
-                    <article key={department.id} className="rounded-xl border border-[#E8E0D8] bg-white p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex min-w-0 items-start gap-2.5"><Building2 className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#A95032]" /><div className="min-w-0"><h3 className="truncate text-sm font-semibold text-[#302923]">{department.name}</h3><p className="mt-1 text-xs text-[#81756D]">Responsable: {department.manager || "Sin asignar"}</p></div></div>
-                        <button type="button" onClick={() => setDepartmentModal(department)} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#A95032] hover:bg-[#FAF7F3]">Editar</button>
-                      </div>
-                      <div className="mt-3 grid grid-cols-2 gap-y-2 border-t border-[#F0EBE5] pt-3 text-[11px] text-[#81756D]">
-                        <span>{stats.members} integrantes</span><span>{stats.teams} equipos</span>
-                        <span>{stats.projects} proyectos activos</span><span>{stats.pendingTasks} tareas pendientes</span>
-                        {stats.criticalIssues > 0 && <span className="col-span-2 font-semibold text-[#C83C32]">{stats.criticalIssues} incidencias críticas</span>}
-                      </div>
-                    </article>
-                  );
-                })}
-                {!departments.length && <p className="col-span-full rounded-lg border border-dashed border-[#D8CFC5] px-4 py-8 text-center text-xs text-[#81756D]">No hay departamentos registrados.</p>}
-              </div>
+              {departments.length ? (
+                <div className="overflow-x-auto rounded-lg border border-[#E8E0D8]">
+                  <table className="w-full min-w-[820px] border-collapse text-left">
+                    <thead>
+                      <tr className="border-y border-[#E8E0D8] bg-[#FAF7F3] text-[10px] font-semibold uppercase tracking-wide text-[#81756D]">
+                        <th scope="col" className="px-3 py-2.5">Departamento</th>
+                        <th scope="col" className="px-3 py-2.5">Responsable</th>
+                        <th scope="col" className="px-3 py-2.5">Integrantes</th>
+                        <th scope="col" className="px-3 py-2.5">Equipos</th>
+                        <th scope="col" className="px-3 py-2.5">Actividad</th>
+                        <th scope="col" className="px-3 py-2.5">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {departments.map((department) => {
+                        const stats = departmentStats(department);
+                        return (
+                          <tr key={department.id} className="border-b border-[#F0EBE5] transition-colors hover:bg-[#FFFCF9]">
+                            <td className="px-3 py-2.5 text-xs font-semibold text-[#302923]">{department.name}</td>
+                            <td className="px-3 py-2.5 text-xs text-[#514740]">{department.manager || "Sin asignar"}</td>
+                            <td className="px-3 py-2.5 text-xs text-[#514740]">{stats.members}</td>
+                            <td className="px-3 py-2.5 text-xs text-[#514740]">{stats.teams}</td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex flex-wrap gap-1.5 text-[10px]">
+                                <span className="rounded-full bg-[#F7F3EE] px-2 py-1 text-[#6E655E]">{stats.projects} proyectos</span>
+                                <span className="rounded-full bg-[#F7F3EE] px-2 py-1 text-[#6E655E]">{stats.pendingTasks} tareas</span>
+                                <span className={`rounded-full px-2 py-1 ${stats.criticalIssues ? "bg-[#C83C32] text-white" : "bg-[#F7F3EE] text-[#6E655E]"}`}>
+                                  {stats.criticalIssues} incidencias críticas
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <div className="flex items-center gap-1.5">
+                                <button type="button" onClick={() => setDepartmentModal(department)} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#A95032] transition-colors hover:bg-[#FAF7F3]">{t("common.edit")}</button>
+                                {onDeleteDepartment && (
+                                  <button type="button" onClick={() => onDeleteDepartment(department.id)} aria-label={`${t("common.delete")} ${department.name}`} className="rounded-md px-2 py-1 text-[11px] font-semibold text-[#B91C1C] transition-colors hover:bg-red-50">{t("common.delete")}</button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <p className="rounded-lg border border-dashed border-[#D8CFC5] px-4 py-8 text-center text-xs text-[#81756D]">No hay departamentos registrados.</p>}
             </section>
+            )}
           </div>
         )}
       </section>
@@ -793,7 +803,7 @@ export default function PeopleView({
       {personModal && <PersonModal person={personModal.id ? personModal : null} departments={departments} onClose={() => setPersonModal(null)} onSave={savePerson} />}
       {teamModal && <TeamModal team={teamModal.id ? teamModal : null} people={people} departments={departments} onClose={() => setTeamModal(null)} onSave={saveTeam} />}
       {departmentModal && <DepartmentModal department={departmentModal.id ? departmentModal : null} onClose={() => setDepartmentModal(null)} onSave={saveDepartment} />}
-      {selectedPerson && <PersonProfile person={selectedPerson} teams={teams} onClose={() => setSelectedPerson(null)} onEdit={() => { setPersonModal(selectedPerson); setSelectedPerson(null); }} onAskCoach={(prompt) => { setSelectedPerson(null); onAskCoach(prompt); }} />}
+      {selectedPerson && <PersonProfile person={selectedPerson} teams={teams} onClose={() => setSelectedPerson(null)} onEdit={() => { setPersonModal(selectedPerson); setSelectedPerson(null); }} onDelete={() => deletePerson(selectedPerson.id)} onAskCoach={(prompt) => { setSelectedPerson(null); onAskCoach(prompt); }} />}
     </main>
   );
 }

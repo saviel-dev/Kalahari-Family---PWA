@@ -1,6 +1,30 @@
 import React, { useState, useEffect, useRef } from "react";
-import { X, Mail, Lock, Eye, EyeOff, User, ArrowRight, Check } from "lucide-react";
+import {
+  X,
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  User,
+  ArrowRight,
+} from "lucide-react";
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  sendPasswordResetEmail,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+} from "firebase/auth";
 import logoSvg from "../assets/logo.svg";
+import {
+  firebaseAuth,
+  firebaseConfigurationError,
+  getFirebaseAuthErrorMessage,
+} from "../firebase";
 
 /**
  * Logotipo oficial de Google en SVG según las guías de identidad de marca.
@@ -32,7 +56,13 @@ function GoogleIcon({ className = "w-3.5 h-3.5" }) {
  * Modal de Autenticación compacto y estilizado (Origin UI)
  * Diseñado con proporciones reducidas, paddings ajustados y tipografía precisa.
  */
-export default function AuthModal({ isOpen, onClose, initialMode = "signin", onLoginSuccess }) {
+export default function AuthModal({
+  isOpen,
+  onClose,
+  initialMode = "signin",
+  onLoginSuccess,
+  onAuthWarning,
+}) {
   const [mode, setMode] = useState(initialMode); // "signin" | "signup"
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -41,7 +71,8 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
   const [rememberMe, setRememberMe] = useState(true);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
 
   const modalRef = useRef(null);
   const firstInputRef = useRef(null);
@@ -50,7 +81,8 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
   useEffect(() => {
     if (isOpen) {
       setMode(initialMode);
-      setSuccessMessage("");
+      setErrorMessage("");
+      setInfoMessage("");
       setShowPassword(false);
       document.body.style.overflow = "hidden";
       setTimeout(() => firstInputRef.current?.focus(), 80);
@@ -76,51 +108,128 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
 
   if (!isOpen) return null;
 
-  const handleGoogleAuth = () => {
+  const handleGoogleAuth = async () => {
+    if (mode === "signup" && !acceptTerms) {
+      setErrorMessage("Debes aceptar los términos y la política de privacidad.");
+      return;
+    }
+    if (!firebaseAuth) {
+      setErrorMessage(firebaseConfigurationError);
+      return;
+    }
+
     setIsLoading(true);
-    setTimeout(() => {
+    setErrorMessage("");
+    setInfoMessage("");
+    try {
+      const persistence =
+        mode === "signin" && !rememberMe
+          ? browserSessionPersistence
+          : browserLocalPersistence;
+      await setPersistence(firebaseAuth, persistence);
+
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      const result = await signInWithPopup(firebaseAuth, provider);
+      onLoginSuccess?.(result.user);
+      onClose();
+    } catch (error) {
+      setErrorMessage(getFirebaseAuthErrorMessage(error));
+    } finally {
       setIsLoading(false);
-      setSuccessMessage("¡Conexión exitosa con Google!");
-      const userData = {
-        id: "usr-google",
-        name: "Carlos Morales",
-        email: "carlos.morales@gmail.com",
-        role: "admin",
-        avatar: "CM",
-      };
-      setTimeout(() => {
-        onClose();
-        if (onLoginSuccess) {
-          onLoginSuccess(userData);
-        }
-      }, 600);
-    }, 700);
+    }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedName = fullName.trim();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErrorMessage("Escribe un correo electrónico válido.");
+      return;
+    }
+    if (mode === "signup" && normalizedName.length < 2) {
+      setErrorMessage("Escribe tu nombre completo (al menos 2 caracteres).");
+      return;
+    }
+    if (password.length < 6) {
+      setErrorMessage("La contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+    if (mode === "signup" && !acceptTerms) {
+      setErrorMessage("Debes aceptar los términos y la política de privacidad.");
+      return;
+    }
+    if (!firebaseAuth) {
+      setErrorMessage(firebaseConfigurationError);
+      return;
+    }
+
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      setSuccessMessage(
-        mode === "signin" ? "¡Sesión iniciada con éxito!" : "¡Cuenta creada exitosamente!"
-      );
-      const computedName =
-        fullName.trim() || (email ? email.split("@")[0] : "Carlos Morales");
-      const userData = {
-        id: `usr-${Date.now()}`,
-        name: computedName,
-        email: email || "carlos@kalahari.family",
-        role: "admin",
-        avatar: computedName.slice(0, 2).toUpperCase(),
-      };
-      setTimeout(() => {
-        onClose();
-        if (onLoginSuccess) {
-          onLoginSuccess(userData);
+    setErrorMessage("");
+    setInfoMessage("");
+    try {
+      if (mode === "signin") {
+        await setPersistence(
+          firebaseAuth,
+          rememberMe ? browserLocalPersistence : browserSessionPersistence
+        );
+        const result = await signInWithEmailAndPassword(
+          firebaseAuth,
+          normalizedEmail,
+          password
+        );
+        onLoginSuccess?.(result.user);
+      } else {
+        await setPersistence(firebaseAuth, browserLocalPersistence);
+        const result = await createUserWithEmailAndPassword(
+          firebaseAuth,
+          normalizedEmail,
+          password
+        );
+        try {
+          await updateProfile(result.user, { displayName: normalizedName });
+          await result.user.getIdToken(true);
+        } catch {
+          onAuthWarning?.(
+            "La cuenta se creó, pero no se pudo guardar el nombre del perfil. Podrás actualizarlo más tarde."
+          );
         }
-      }, 600);
-    }, 700);
+        onLoginSuccess?.(result.user, { displayName: normalizedName });
+      }
+      onClose();
+    } catch (error) {
+      setErrorMessage(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setErrorMessage("Escribe tu correo electrónico para enviarte el enlace de recuperación.");
+      return;
+    }
+    if (!firebaseAuth) {
+      setErrorMessage(firebaseConfigurationError);
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMessage("");
+    setInfoMessage("");
+    try {
+      await sendPasswordResetEmail(firebaseAuth, normalizedEmail);
+      setInfoMessage(
+        "Si existe una cuenta con ese correo, recibirás un enlace para restablecer la contraseña."
+      );
+    } catch (error) {
+      setErrorMessage(getFirebaseAuthErrorMessage(error));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -177,7 +286,8 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
             type="button"
             onClick={() => {
               setMode("signin");
-              setSuccessMessage("");
+              setErrorMessage("");
+              setInfoMessage("");
             }}
             className={`py-1.5 text-[11.5px] font-semibold rounded-lg transition-all duration-150 ${
               mode === "signin"
@@ -191,7 +301,8 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
             type="button"
             onClick={() => {
               setMode("signup");
-              setSuccessMessage("");
+              setErrorMessage("");
+              setInfoMessage("");
             }}
             className={`py-1.5 text-[11.5px] font-semibold rounded-lg transition-all duration-150 ${
               mode === "signup"
@@ -203,23 +314,24 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
           </button>
         </div>
 
-        {/* Mensaje de confirmación en caso de éxito */}
-        {successMessage ? (
-          <div className="py-6 flex flex-col items-center text-center animate-fade-in">
-            <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2">
-              <Check className="w-5 h-5 stroke-[2.5]" />
-            </div>
-            <p className="text-xs font-semibold text-stone-900">{successMessage}</p>
-            <p className="text-[11px] text-stone-500 mt-0.5">Ingresando a tu espacio...</p>
-          </div>
-        ) : (
-          <>
+        {errorMessage && (
+          <p role="alert" className="mb-3 rounded-lg bg-[#FDECEA] px-3 py-2 text-[11px] leading-4 text-[#A72E27]">
+            {errorMessage}
+          </p>
+        )}
+        {infoMessage && (
+          <p role="status" className="mb-3 rounded-lg bg-[#EAF5ED] px-3 py-2 text-[11px] leading-4 text-[#21683D]">
+            {infoMessage}
+          </p>
+        )}
+
             {/* Botón Google compacto */}
             <button
               type="button"
               onClick={handleGoogleAuth}
               disabled={isLoading}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 active:scale-[0.99] text-stone-700 text-xs font-medium shadow-2xs transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-brand-terracotta/20 disabled:opacity-60"
+              aria-busy={isLoading}
+              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-medium transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-brand-terracotta/20 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <GoogleIcon className="w-3.5 h-3.5 flex-shrink-0" />
               <span>
@@ -258,8 +370,12 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
                       ref={firstInputRef}
                       type="text"
                       required
+                      minLength={2}
                       value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        setErrorMessage("");
+                      }}
                       placeholder="Ana Morales"
                       className="w-full pl-8 pr-3 py-1.5 bg-stone-50/70 border border-stone-200 rounded-lg text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:bg-white focus:border-brand-terracotta focus:ring-2 focus:ring-brand-terracotta/20 transition-all"
                     />
@@ -283,7 +399,11 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
                     type="email"
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setErrorMessage("");
+                      setInfoMessage("");
+                    }}
                     placeholder="familia@ejemplo.com"
                     className="w-full pl-8 pr-3 py-1.5 bg-stone-50/70 border border-stone-200 rounded-lg text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:bg-white focus:border-brand-terracotta focus:ring-2 focus:ring-brand-terracotta/20 transition-all"
                   />
@@ -300,12 +420,14 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
                     Contraseña
                   </label>
                   {mode === "signin" && (
-                    <a
-                      href="#forgot"
-                      className="text-[10.5px] font-medium text-brand-accent hover:text-brand-terracotta transition-colors"
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={handlePasswordReset}
+                      className="text-[10.5px] font-medium text-brand-accent hover:text-brand-terracotta transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       ¿Olvidaste tu contraseña?
-                    </a>
+                    </button>
                   )}
                 </div>
                 <div className="relative flex items-center">
@@ -315,7 +437,11 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
                     type={showPassword ? "text" : "password"}
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    minLength={6}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setErrorMessage("");
+                    }}
                     placeholder="••••••••••••"
                     className="w-full pl-8 pr-8 py-1.5 bg-stone-50/70 border border-stone-200 rounded-lg text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:bg-white focus:border-brand-terracotta focus:ring-2 focus:ring-brand-terracotta/20 transition-all"
                   />
@@ -400,7 +526,11 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
                   ¿No tienes cuenta?{" "}
                   <button
                     type="button"
-                    onClick={() => setMode("signup")}
+                    onClick={() => {
+                      setMode("signup");
+                      setErrorMessage("");
+                      setInfoMessage("");
+                    }}
                     className="font-semibold text-brand-terracotta hover:underline"
                   >
                     Regístrate
@@ -411,7 +541,11 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
                   ¿Ya tienes cuenta?{" "}
                   <button
                     type="button"
-                    onClick={() => setMode("signin")}
+                    onClick={() => {
+                      setMode("signin");
+                      setErrorMessage("");
+                      setInfoMessage("");
+                    }}
                     className="font-semibold text-brand-terracotta hover:underline"
                   >
                     Inicia sesión
@@ -419,8 +553,6 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin", onL
                 </p>
               )}
             </div>
-          </>
-        )}
       </div>
     </div>
   );

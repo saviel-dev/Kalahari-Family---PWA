@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Sidebar from "./Sidebar";
 import ActionModal from "./ActionModal";
+import LogoutButton from "./ui/LogoutButton";
+import useHouseholdCollections from "../../hooks/useHouseholdCollections";
 
 // Vistas
 import HomeView from "./views/HomeView";
@@ -14,39 +16,21 @@ import PeopleView from "./views/PeopleView";
 import FinanceView from "./views/FinanceView";
 import AssetsInventoryView from "./views/AssetsInventoryView";
 import SettingsView from "./views/SettingsView";
+import LocationsView from "./views/LocationsView";
+import InboxView from "./views/InboxView";
+import ActionCenterView from "./views/ActionCenterView";
+import GlobalSearchView from "./views/GlobalSearchView";
 import PlaceholderView from "./views/PlaceholderView";
+import { SUPPORTED_LOCALES, useI18n } from "../../i18n/I18nContext";
+import usePhase1Data from "../../hooks/usePhase1Data";
 
 import {
-  ClipboardList, Inbox, RefreshCw, Calendar,
-  Users, MapPin, Briefcase, Activity, Search, Wallet, Folder, Settings, Menu, Bell, LogOut,
+  ClipboardList, Inbox, RefreshCw, Calendar, Home, Bot,
+  Users, MapPin, Briefcase, Activity, Search, Wallet, Folder, Settings, Menu, Bell,
 } from "lucide-react";
 
-import {
-  ROLES,
-  INITIAL_TASKS,
-  INITIAL_PROJECTS,
-  INITIAL_EVENTS,
-  INITIAL_APPROVALS,
-  INITIAL_ISSUES,
-  INITIAL_MAINTENANCE,
-  INITIAL_DEPARTMENTS,
-  INITIAL_ACTIVITY_LOG,
-  INITIAL_REMINDERS,
-  INITIAL_MEMORY_RECORDS,
-  INITIAL_RECOMMENDATIONS,
-} from "../../data/dashboardData";
-
-// Helper seguro para persistir entidades en localStorage entre sesiones
-function loadStored(key, fallback) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : fallback;
-  } catch {
-    return fallback;
-  }
-}
+import { ROLES } from "../../data/dashboardData";
+import { phase1Api } from "../../services/phase1Api";
 
 // Mapa de títulos y metadatos por sección
 const NAV_META = {
@@ -69,55 +53,234 @@ const NAV_META = {
   search: { title: "Search", description: "Buscar en Kalahari Family", icon: Search },
 };
 
+const SEARCH_RESULT_META = {
+  person: { kind: "Persona", nav: "people" },
+  location: { kind: "Ubicación", nav: "locations" },
+  department: { kind: "Departamento", nav: "departments" },
+  task: { kind: "Tarea", nav: "management" },
+  event: { kind: "Evento", nav: "calendar" },
+  inbox_item: { kind: "Inbox", nav: "inbox" },
+};
+
+const LOCAL_SEARCH_GROUPS = [
+  { collection: "projects", kind: "Proyecto", nav: "management" },
+  { collection: "approvals", kind: "Solicitud", nav: "actioncenter" },
+  { collection: "issues", kind: "Incidencia", nav: "issues" },
+  { collection: "maintenance", kind: "Mantenimiento", nav: "management" },
+  { collection: "teams", kind: "Equipo", nav: "people" },
+  { collection: "documents", kind: "Documento", nav: "resources" },
+  { collection: "assets", kind: "Activo", nav: "resources" },
+  { collection: "inventory", kind: "Inventario", nav: "resources" },
+  { collection: "businesses", kind: "Negocio", nav: "finance" },
+  { collection: "transactions", kind: "Movimiento", nav: "finance" },
+  { collection: "coachSessions", kind: "Conversación", nav: "coach" },
+  { collection: "reminders", kind: "Recordatorio", nav: "coach" },
+  { collection: "memoryRecords", kind: "Memoria", nav: "coach" },
+  { collection: "recommendations", kind: "Recomendación", nav: "coach" },
+];
+
+const NON_SEARCHABLE_FIELDS = new Set([
+  "id",
+  "roles",
+  "history",
+  "messages",
+  "attachments",
+  "serverUpdatedAt",
+]);
+
+function getSearchableText(value) {
+  if (typeof value === "string" || typeof value === "number") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map(getSearchableText).join(" ");
+  }
+  if (!value || typeof value !== "object") return "";
+
+  return Object.entries(value)
+    .filter(([key]) => !NON_SEARCHABLE_FIELDS.has(key))
+    .map(([, nestedValue]) => getSearchableText(nestedValue))
+    .join(" ");
+}
+
+function getRecordTitle(record) {
+  return (
+    record.title ||
+    record.name ||
+    record.problem ||
+    record.label ||
+    record.description ||
+    "Registro sin título"
+  );
+}
+
 export default function Dashboard({ user, onLogout }) {
-  const [currentUser] = useState(user);
-
-  // Entidades compartidas con persistencia local
-  const [tasks, setTasks] = useState(() => loadStored("kalahari_tasks_v2", INITIAL_TASKS));
-  const [projects, setProjects] = useState(() => loadStored("kalahari_projects_v2", INITIAL_PROJECTS));
-  const [events, setEvents] = useState(() => loadStored("kalahari_events_v2", INITIAL_EVENTS));
-  const [approvals, setApprovals] = useState(() => loadStored("kalahari_approvals_v2", INITIAL_APPROVALS));
-  const [issues, setIssues] = useState(() => loadStored("kalahari_issues_v2", INITIAL_ISSUES));
-  const [maintenance, setMaintenance] = useState(() => loadStored("kalahari_maintenance_v2", INITIAL_MAINTENANCE));
-  const [departments, setDepartments] = useState(() => loadStored("kalahari_departments_v2", INITIAL_DEPARTMENTS));
-  const [activityLog, setActivityLog] = useState(() => loadStored("kalahari_activity_v2", INITIAL_ACTIVITY_LOG));
-  const [recommendations, setRecommendations] = useState(INITIAL_RECOMMENDATIONS);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("kalahari_tasks_v2", JSON.stringify(tasks));
-      localStorage.setItem("kalahari_projects_v2", JSON.stringify(projects));
-      localStorage.setItem("kalahari_events_v2", JSON.stringify(events));
-      localStorage.setItem("kalahari_approvals_v2", JSON.stringify(approvals));
-      localStorage.setItem("kalahari_issues_v2", JSON.stringify(issues));
-      localStorage.setItem("kalahari_maintenance_v2", JSON.stringify(maintenance));
-      localStorage.setItem("kalahari_departments_v2", JSON.stringify(departments));
-      localStorage.setItem("kalahari_activity_v2", JSON.stringify(activityLog));
-    } catch {
-      // Ignorar errores de cuota de almacenamiento
-    }
-  }, [tasks, projects, events, approvals, issues, maintenance, departments, activityLog]);
+  const currentUser = user;
+  const {
+    collections: firestoreCollections,
+    collectionSetters: firestoreSetters,
+    membershipRole,
+  } =
+    useHouseholdCollections(currentUser?.id);
+  const phase1Data = usePhase1Data(currentUser?.id);
+  const collections = { ...firestoreCollections, ...phase1Data.collections };
+  const collectionSetters = {
+    ...firestoreSetters,
+    ...phase1Data.collectionSetters,
+  };
+  const {
+    tasks = [],
+    projects = [],
+    events = [],
+    approvals = [],
+    issues = [],
+    maintenance = [],
+    departments = [],
+    activity: activityLog = [],
+    reminders = [],
+    memoryRecords = [],
+    recommendations = [],
+    people = [],
+    teams = [],
+    coachSessions = [],
+    businesses = [],
+    transactions = [],
+    documents = [],
+    assets = [],
+    inventory = [],
+    settings = [],
+    locations = [],
+    inboxItems = [],
+    inboxAccessDenied = false,
+    actionCenter = null,
+  } = collections;
+  const {
+    tasks: setTasks,
+    projects: setProjects,
+    events: setEvents,
+    approvals: setApprovals,
+    issues: setIssues,
+    maintenance: setMaintenance,
+    departments: setDepartments,
+    activity: setActivityLog,
+    recommendations: setRecommendations,
+    people: setPeople,
+    teams: setTeams,
+    coachSessions: setCoachSessions,
+  } = collectionSetters;
 
   const [activeNav, setActiveNav] = useState("dashboard");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [apiSearchResults, setApiSearchResults] = useState([]);
+  const [searchStatus, setSearchStatus] = useState("idle");
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [pendingCoachPrompt, setPendingCoachPrompt] = useState("");
+  const searchRootRef = useRef(null);
+  const notificationsRootRef = useRef(null);
+  const { locale, setLocale, t } = useI18n();
 
-  // Fecha actual formateada para el header
-  const todayFormatted = new Date().toLocaleDateString("es-ES", {
+  useEffect(() => {
+    if (!searchOpen && !notificationsOpen) return undefined;
+
+    const closeOutsidePopovers = (event) => {
+      if (!searchRootRef.current?.contains(event.target)) setSearchOpen(false);
+      if (!notificationsRootRef.current?.contains(event.target)) {
+        setNotificationsOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key !== "Escape") return;
+      setSearchOpen(false);
+      setNotificationsOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOutsidePopovers);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutsidePopovers);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [searchOpen, notificationsOpen]);
+
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!searchOpen || !query) {
+      setApiSearchResults([]);
+      setSearchStatus("idle");
+      return undefined;
+    }
+
+    let active = true;
+    setSearchStatus("loading");
+    const timeoutId = window.setTimeout(() => {
+      phase1Api
+        .search(query)
+        .then(({ results = [] }) => {
+          if (!active) return;
+          setApiSearchResults(
+            results.flatMap((result) => {
+              const meta = SEARCH_RESULT_META[result.entityType];
+              return meta
+                ? [{ ...result, ...meta, id: `${result.entityType}-${result.id}` }]
+                : [];
+            })
+          );
+          setSearchStatus("ready");
+        })
+        .catch((error) => {
+          if (!active) return;
+          setApiSearchResults([]);
+          setSearchStatus("error");
+          window.dispatchEvent(
+            new CustomEvent("kalahari:backend-error", {
+              detail: { message: `No se pudo buscar en la API de Kalahari. ${error.message}` },
+            })
+          );
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeoutId);
+    };
+  }, [searchOpen, searchQuery]);
+
+  // Fecha actual formateada para el header según el idioma activo
+  const dateLocale = locale === "en" ? "en-US" : locale === "pt" ? "pt-PT" : "es-ES";
+  const todayFormatted = new Date().toLocaleDateString(dateLocale, {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
 
-  const currentRole = ROLES.find((r) => r.id === currentUser?.role);
+  const userRole =
+    membershipRole === "owner"
+      ? "admin"
+      : membershipRole || currentUser?.role || "family";
+  const activeUser =
+    currentUser?.role === userRole
+      ? currentUser
+      : { ...currentUser, role: userRole };
+  const currentRole = ROLES.find((r) => r.id === userRole);
 
   const handleSelectNav = (navId) => {
     setActiveNav(navId);
     setMobileSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSelectSearchResult = (result) => {
+    handleSelectNav(result.nav);
+    setSearchQuery("");
+    setSearchOpen(false);
+  };
+
+  const handleSelectNotification = (notification) => {
+    handleSelectNav(notification.nav);
+    setNotificationsOpen(false);
   };
 
   // Navegación directa hacia Kalahari Coach con consulta opcional desde Gestión
@@ -130,7 +293,6 @@ export default function Dashboard({ user, onLogout }) {
   const [modalConfig, setModalConfig] = useState({ isOpen: false, type: "task", initialData: {} });
 
   // Filtrado por rol (respetando permisos en la interfaz)
-  const userRole = currentUser.role || "admin";
   const visibleTasks = tasks.filter((t) => !t.roles || t.roles.includes(userRole));
   const visibleProjects = projects.filter((p) => !p.roles || p.roles.includes(userRole));
   const visibleEvents = events.filter((e) => !e.roles || e.roles.includes(userRole));
@@ -138,9 +300,66 @@ export default function Dashboard({ user, onLogout }) {
   const visibleIssues = issues.filter((i) => !i.roles || i.roles.includes(userRole));
   const visibleMaintenance = maintenance.filter((m) => !m.roles || m.roles.includes(userRole));
   const visibleDepartments = departments.filter((d) => !d.roles || d.roles.includes(userRole));
-  const visibleReminders = INITIAL_REMINDERS.filter((r) => !r.roles || r.roles.includes(userRole));
-  const visibleMemoryRecords = INITIAL_MEMORY_RECORDS.filter((m) => !m.roles || m.roles.includes(userRole));
+  const visibleReminders = reminders.filter((r) => !r.roles || r.roles.includes(userRole));
+  const visibleMemoryRecords = memoryRecords.filter((m) => !m.roles || m.roles.includes(userRole));
   const visibleRecommendations = recommendations.filter((r) => !r.roles || r.roles.includes(userRole));
+  const localSearchResults = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase("es");
+    if (!query) return [];
+
+    const recordsByCollection = {
+      projects: visibleProjects,
+      approvals: visibleApprovals,
+      issues: visibleIssues,
+      maintenance: visibleMaintenance,
+      teams: teams.filter((record) => !record.roles || record.roles.includes(userRole)),
+      documents: documents.filter((record) => !record.roles || record.roles.includes(userRole)),
+      assets: assets.filter((record) => !record.roles || record.roles.includes(userRole)),
+      inventory: inventory.filter((record) => !record.roles || record.roles.includes(userRole)),
+      businesses: businesses.filter((record) => !record.roles || record.roles.includes(userRole)),
+      transactions: transactions.filter((record) => !record.roles || record.roles.includes(userRole)),
+      coachSessions,
+      reminders: visibleReminders,
+      memoryRecords: visibleMemoryRecords,
+      recommendations: visibleRecommendations,
+    };
+
+    return LOCAL_SEARCH_GROUPS.flatMap((group) =>
+      (recordsByCollection[group.collection] || [])
+        .filter((record) => getSearchableText(record).toLocaleLowerCase("es").includes(query))
+        .map((record) => ({
+          id: `${group.collection}-${record.id}`,
+          kind: group.kind,
+          nav: group.nav,
+          title: getRecordTitle(record),
+          detail: [
+            record.department,
+            record.assignedTo || record.responsible || record.manager,
+            record.dueDate || record.date,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }))
+    );
+  }, [
+    searchQuery,
+    visibleProjects,
+    visibleApprovals,
+    visibleIssues,
+    visibleMaintenance,
+    teams,
+    documents,
+    assets,
+    inventory,
+    businesses,
+    transactions,
+    coachSessions,
+    visibleReminders,
+    visibleMemoryRecords,
+    visibleRecommendations,
+    userRole,
+  ]);
+  const searchResults = [...apiSearchResults, ...localSearchResults].slice(0, 8);
 
   const metrics = {
     role: userRole,
@@ -151,6 +370,52 @@ export default function Dashboard({ user, onLogout }) {
     criticalIssues: visibleIssues.filter((i) => i.status === "open").length,
     openMaintenance: visibleMaintenance.filter((m) => m.status !== "resuelta").length,
   };
+
+  const notifications = useMemo(
+    () => [
+      ...visibleApprovals
+        .filter((record) => record.status === "pending")
+        .map((record) => ({
+          id: `approval-${record.id}`,
+          kind: "Solicitud pendiente",
+          title: record.title || "Solicitud financiera",
+          detail: [record.requester, record.amount].filter(Boolean).join(" · "),
+          nav: "actioncenter",
+        })),
+      ...visibleIssues
+        .filter((record) => record.status === "open")
+        .map((record) => ({
+          id: `issue-${record.id}`,
+          kind: "Incidencia abierta",
+          title: record.title || "Incidencia sin título",
+          detail: [record.priority, record.responsible].filter(Boolean).join(" · "),
+          nav: "issues",
+        })),
+      ...visibleMaintenance
+        .filter((record) => record.status !== "resuelta")
+        .map((record) => ({
+          id: `maintenance-${record.id}`,
+          kind: "Mantenimiento abierto",
+          title: record.problem || record.title || "Mantenimiento pendiente",
+          detail: [record.location, record.assignedTo].filter(Boolean).join(" · "),
+          nav: "management",
+        })),
+      ...visibleTasks
+        .filter(
+          (record) =>
+            record.status === "pending" &&
+            (record.isOverdue || record.dateBucket === "overdue")
+        )
+        .map((record) => ({
+          id: `task-${record.id}`,
+          kind: "Tarea vencida",
+          title: record.title || "Tarea sin título",
+          detail: [record.assignedTo, record.dueDate].filter(Boolean).join(" · "),
+          nav: "tasks",
+        })),
+    ],
+    [visibleApprovals, visibleIssues, visibleMaintenance, visibleTasks]
+  );
 
   // Registro cronológico automático en Actividad Reciente
   const appendActivity = (type, action, detail, department = "") => {
@@ -163,7 +428,7 @@ export default function Dashboard({ user, onLogout }) {
       type,
       action,
       detail,
-      actor: currentUser?.name || "Carlos Morales",
+      actor: currentUser?.name || "Usuario actual",
       department,
       timestamp: `Hoy, ${time}`,
     };
@@ -218,6 +483,17 @@ export default function Dashboard({ user, onLogout }) {
           : e
       )
     );
+
+  const handleUpdateEvent = (id, patch) =>
+    setEvents((p) => p.map((e) => (e.id === id ? { ...e, ...patch } : e)));
+
+  const handleDeleteEvent = (id) => setEvents((p) => p.filter((e) => e.id !== id));
+
+  const handleUpdateApproval = (id, patch) =>
+    setApprovals((p) => p.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+
+  const handleDeleteApproval = (id) =>
+    setApprovals((p) => p.filter((a) => a.id !== id));
 
   const handleApprove = (id) => {
     const target = approvals.find((a) => a.id === id);
@@ -325,19 +601,19 @@ export default function Dashboard({ user, onLogout }) {
 
   // Creación centralizada de cualquier entidad (desde Gestión, Coach o vistas individuales)
   const handleSaveModal = (type, data) => {
-    const dept = data.department || "Household Operations";
+    const dept = data.department || "";
 
     if (type === "task") {
       const newTask = {
         id: `tsk-${Date.now()}`,
         title: data.title,
         description: data.description || "Registrada en Gestión",
-        dueDate: data.dueDate || "Hoy, 18:00",
+        dueDate: data.dueDate || "",
         dateBucket: "today",
         isOverdue: false,
         priority: data.priority || "medium",
         status: "pending",
-        project: data.project || "Operaciones Generales",
+        project: data.project || "",
         department: dept,
         assignedTo: data.assignedTo || currentUser.name,
         roles: ["admin", "finance", "agriculture", "family"],
@@ -359,7 +635,7 @@ export default function Dashboard({ user, onLogout }) {
         collaborators: collabList,
         department: dept,
         progress: 0,
-        dueDate: data.dueDate || "15 Dic, 2026",
+        dueDate: data.dueDate || "",
         dateBucket: "upcoming",
         priority: data.priority || "medium",
         status: data.status || "activo",
@@ -373,13 +649,13 @@ export default function Dashboard({ user, onLogout }) {
         title: data.title,
         category: data.category || "Otros eventos",
         department: dept,
-        date: data.date || "Próximamente",
+        date: data.date || "",
         dateBucket: "upcoming",
-        time: data.time || "10:00 AM",
-        location: data.location || "Sede Kalahari",
+        time: data.time || "",
+        location: data.location || "",
         participants: Array.isArray(data.participants)
           ? data.participants
-          : [data.participants || "Equipo Kalahari"],
+          : [data.participants].filter(Boolean),
         coordinator: data.coordinator || currentUser.name,
         status: "confirmed",
         priority: "medium",
@@ -434,8 +710,8 @@ export default function Dashboard({ user, onLogout }) {
         dateBucket: "today",
         priority: data.priority || "high",
         lastUpdate: "Registrada recién",
-        nextReview: data.nextReview || "Hoy, 17:00",
-        nextAction: data.nextAction || "Revisión técnica inmediata",
+        nextReview: data.nextReview || "",
+        nextAction: data.nextAction || "",
         status: "open",
         roles: ["admin", "finance", "agriculture", "family"],
       };
@@ -445,12 +721,12 @@ export default function Dashboard({ user, onLogout }) {
       const newMaint = {
         id: `mnt-${Date.now()}`,
         problem: data.problem || data.title,
-        location: data.location || "Instalaciones Kalahari",
+        location: data.location || "",
         requester: data.requester || currentUser.name,
         date: "Hoy",
         dateBucket: "today",
-        assignedTo: data.assignedTo || "Manuel Rivas",
-        department: data.department || "Maintenance",
+        assignedTo: data.assignedTo || "",
+        department: data.department || "",
         priority: data.priority || "medium",
         status: "abierta",
         roles: ["admin", "finance", "agriculture", "family"],
@@ -461,13 +737,13 @@ export default function Dashboard({ user, onLogout }) {
       const membersArr =
         typeof data.members === "string"
           ? data.members.split(",").map((s) => s.trim()).filter(Boolean)
-          : [data.manager || currentUser.name];
+          : [];
       const newDept = {
         id: `dep-${Date.now()}`,
         name: data.name,
         manager: data.manager || currentUser.name,
-        members: membersArr.length ? membersArr : [data.manager || currentUser.name],
-        membersCount: Math.max(1, membersArr.length),
+        members: membersArr,
+        membersCount: membersArr.length,
         roles: ["admin", "finance", "agriculture", "family"],
       };
       setDepartments((p) => [...p, newDept]);
@@ -477,33 +753,40 @@ export default function Dashboard({ user, onLogout }) {
 
   const handleTriggerFromCoach = (workflow, payload) => handleSaveModal(workflow, payload);
 
+  const renderCoachView = () => (
+    <CoachView
+      user={activeUser}
+      metrics={metrics}
+      tasks={visibleTasks}
+      projects={visibleProjects}
+      events={visibleEvents}
+      approvals={visibleApprovals}
+      issues={visibleIssues}
+      maintenance={visibleMaintenance}
+      reminders={visibleReminders}
+      memoryRecords={visibleMemoryRecords}
+      people={people}
+      conversations={coachSessions}
+      onSaveConversations={setCoachSessions}
+      initialPrompt={pendingCoachPrompt}
+      onClearInitialPrompt={() => setPendingCoachPrompt("")}
+      onTriggerFromCoach={handleTriggerFromCoach}
+      onRefreshPhase1Data={phase1Data.refresh}
+      onNavigateTo={handleSelectNav}
+      isActive={activeNav === "coach"}
+    />
+  );
+
   // Renderizado de la vista activa
   const renderView = () => {
     const meta = NAV_META[activeNav] || NAV_META.dashboard;
     switch (activeNav) {
       case "coach":
-        return (
-          <CoachView
-            user={currentUser}
-            metrics={metrics}
-            tasks={visibleTasks}
-            projects={visibleProjects}
-            events={visibleEvents}
-            approvals={visibleApprovals}
-            issues={visibleIssues}
-            maintenance={visibleMaintenance}
-            reminders={visibleReminders}
-            memoryRecords={visibleMemoryRecords}
-            initialPrompt={pendingCoachPrompt}
-            onClearInitialPrompt={() => setPendingCoachPrompt("")}
-            onTriggerFromCoach={handleTriggerFromCoach}
-            onNavigateTo={handleSelectNav}
-          />
-        );
+        return null;
       case "management":
         return (
           <ManagementView
-            user={currentUser}
+            user={activeUser}
             tasks={visibleTasks}
             projects={visibleProjects}
             issues={visibleIssues}
@@ -520,6 +803,8 @@ export default function Dashboard({ user, onLogout }) {
             onUpdateIssueNote={handleUpdateIssueNote}
             onCycleMaintenanceStatus={handleCycleMaintenanceStatus}
             onToggleAttendance={handleToggleAttendance}
+            onUpdateEvent={handleUpdateEvent}
+            onDeleteEvent={handleDeleteEvent}
             onApprove={handleApprove}
             onReject={handleReject}
             onAskCoach={handleAskCoach}
@@ -545,7 +830,6 @@ export default function Dashboard({ user, onLogout }) {
           />
         );
       case "approvals":
-      case "actioncenter":
         return (
           <ApprovalsView
             approvals={visibleApprovals}
@@ -555,13 +839,66 @@ export default function Dashboard({ user, onLogout }) {
             onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           />
         );
+      case "actioncenter":
+        return (
+          <ActionCenterView
+            tasks={visibleTasks}
+            events={visibleEvents}
+            approvals={visibleApprovals}
+            inboxItems={inboxItems}
+            apiActionCenter={actionCenter}
+            canReviewApprovals={["admin", "finance"].includes(userRole)}
+            onToggleTask={handleToggleTask}
+            onApprove={handleApprove}
+            onReject={handleReject}
+            onNavigateTo={handleSelectNav}
+            onAskCoach={handleAskCoach}
+          />
+        );
+      case "locations":
+        return (
+          <LocationsView
+            locations={locations}
+            canWrite={userRole !== "viewer"}
+            onCreateLocation={phase1Data.createLocation}
+            onUpdateLocation={phase1Data.updateLocation}
+            onDeleteLocation={phase1Data.deleteLocation}
+            onAskCoach={handleAskCoach}
+          />
+        );
+      case "inbox":
+        return (
+          <InboxView
+            items={inboxItems}
+            canRead={!inboxAccessDenied}
+            canWrite={userRole !== "viewer"}
+            onCaptureItem={phase1Data.createInboxItem}
+            onConvertToTask={(item) => phase1Data.convertInboxItem(item, "task")}
+            onConvertToEvent={(item) => phase1Data.convertInboxItem(item, "event")}
+            onArchiveItem={phase1Data.archiveInboxItem}
+            onDeleteItem={phase1Data.deleteInboxItem}
+            onAskCoach={handleAskCoach}
+          />
+        );
+      case "search":
+        return (
+          <GlobalSearchView
+            initialQuery={searchQuery}
+            onNavigateTo={handleSelectNav}
+            onAskCoach={handleAskCoach}
+          />
+        );
       case "finance":
         return (
           <FinanceView
-            user={currentUser}
+            user={activeUser}
             approvals={visibleApprovals}
+            businesses={businesses}
+            transactions={transactions}
             onApprove={handleApprove}
             onReject={handleReject}
+            onUpdateApproval={handleUpdateApproval}
+            onDeleteApproval={handleDeleteApproval}
             onNewRequest={() => handleOpenModal("fund")}
             onAskCoach={handleAskCoach}
           />
@@ -577,11 +914,18 @@ export default function Dashboard({ user, onLogout }) {
       case "people":
         return (
           <PeopleView
+            people={people}
+            teams={teams}
             departments={visibleDepartments}
             tasks={visibleTasks}
             projects={visibleProjects}
             issues={visibleIssues}
+            onSavePeople={setPeople}
+            onSaveTeams={setTeams}
             onAskCoach={handleAskCoach}
+            onDeleteDepartment={(deptId) => {
+              setDepartments((current) => current.filter((item) => item.id !== deptId));
+            }}
             onSaveDepartment={(department) => {
               if (department.id) {
                 setDepartments((current) =>
@@ -605,20 +949,20 @@ export default function Dashboard({ user, onLogout }) {
       case "resources":
         return (
           <AssetsInventoryView
+            documents={documents}
+            assets={assets}
+            inventory={inventory}
             onAskCoach={handleAskCoach}
             onNavigateTo={handleSelectNav}
           />
         );
       case "settings":
-        return <SettingsView user={currentUser} />;
-      // Secciones placeholder
-      case "inbox":
+        return <SettingsView user={activeUser} settings={settings} />;
+      // Secciones placeholder (fases posteriores)
       case "routines":
-      case "locations":
       case "departments":
       case "documents":
       case "activity":
-      case "search":
         return (
           <PlaceholderView
             title={meta.title}
@@ -632,7 +976,7 @@ export default function Dashboard({ user, onLogout }) {
         return (
           <HomeView
             metrics={metrics}
-            user={currentUser}
+            user={activeUser}
             tasks={visibleTasks}
             events={visibleEvents}
             approvals={visibleApprovals}
@@ -651,7 +995,7 @@ export default function Dashboard({ user, onLogout }) {
       <Sidebar
         activeNav={activeNav}
         onSelectNav={handleSelectNav}
-        user={currentUser}
+        user={activeUser}
         onLogout={onLogout}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -677,7 +1021,7 @@ export default function Dashboard({ user, onLogout }) {
             </button>
             <div className="min-w-0">
               <h1 className="headline-font text-[20px] sm:text-[22px] font-bold text-[#1C1917] leading-tight tracking-tight truncate">
-                Bienvenido, {currentUser?.name?.split(" ")[0] || "Julian"}
+                {t("header.welcome", { name: currentUser?.name?.split(" ")[0] || "Julian" })}
               </h1>
               <p className="text-[11.5px] text-[#6E655E] font-medium capitalize mt-0.5">
                 {todayFormatted}
@@ -685,35 +1029,116 @@ export default function Dashboard({ user, onLogout }) {
             </div>
           </div>
 
-          {/* Derecha: Buscador circular/expandible + Notificaciones + Perfil */}
+          {/* Derecha: Selector de idioma + Buscador + Notificaciones + Perfil */}
           <div className="flex items-center gap-2.5 sm:gap-3">
+            {/* Selector compacto de idioma (i18n Fase 1) */}
+            <div
+              className="hidden sm:inline-flex items-center rounded-md border border-[#EAE5DF] bg-[#FAF8F5] p-0.5"
+              role="group"
+              aria-label="Idioma"
+            >
+              {SUPPORTED_LOCALES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLocale(code)}
+                  aria-pressed={locale === code}
+                  className={`px-1.5 py-1 rounded text-[10px] font-bold uppercase transition-colors ${
+                    locale === code
+                      ? "bg-[#231B18] text-white"
+                      : "text-[#6E655E] hover:text-[#231B18]"
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
             {/* Barra de búsqueda integrada con botón circular */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (searchQuery.trim()) handleSelectNav("search");
+                if (searchResults[0]) handleSelectSearchResult(searchResults[0]);
               }}
               className="flex items-center"
             >
               {searchOpen ? (
-                <div className="relative flex items-center">
+                <div ref={searchRootRef} className="relative flex items-center">
                   <Search className="w-3.5 h-3.5 text-[#4A433E] absolute left-3.5 pointer-events-none" />
                   <input
                     type="search"
+                    aria-label="Buscar en Kalahari"
+                    aria-expanded="true"
+                    aria-controls="header-search-results"
                     autoFocus
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onBlur={() => {
-                      if (!searchQuery.trim()) setSearchOpen(false);
+                    onFocus={() => {
+                      setSearchOpen(true);
+                      setNotificationsOpen(false);
                     }}
-                    placeholder="Buscar en Kalahari..."
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t("header.search_placeholder")}
                     className="w-44 sm:w-56 pl-9 pr-3.5 py-1.5 text-[12px] bg-[#FAF8F5] border border-[#D5CCC2] rounded-full text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:bg-white focus:border-[#A35232] transition-all"
                   />
+                  <div
+                    id="header-search-results"
+                    role="listbox"
+                    className="absolute right-0 top-full z-[60] mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-[#E8E0D8] bg-white shadow-[0_8px_24px_rgba(35,27,24,0.14)]"
+                  >
+                    <p className="border-b border-[#F0EBE5] px-4 py-2 text-[10px] font-bold uppercase tracking-wide text-[#81756D]">
+                      {searchQuery.trim() ? "Resultados" : "Buscar en tus registros"}
+                    </p>
+                    {!searchQuery.trim() ? (
+                      <p className="px-4 py-4 text-xs text-[#81756D]">
+                        Escribe un nombre, tarea, proyecto o palabra clave.
+                      </p>
+                    ) : searchStatus === "loading" && searchResults.length === 0 ? (
+                      <p role="status" className="px-4 py-4 text-xs text-[#81756D]">
+                        Buscando registros autorizados…
+                      </p>
+                    ) : searchStatus === "error" && searchResults.length === 0 ? (
+                      <p role="alert" className="px-4 py-4 text-xs text-[#A72E27]">
+                        No se pudo completar la búsqueda.
+                      </p>
+                    ) : searchResults.length ? (
+                      <div className="max-h-80 overflow-y-auto py-1">
+                        {searchResults.map((result) => (
+                          <button
+                            key={result.id}
+                            type="button"
+                            role="option"
+                            aria-selected="false"
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => handleSelectSearchResult(result)}
+                            className="block w-full px-4 py-2.5 text-left transition-colors hover:bg-[#FAF7F3] focus-visible:bg-[#FAF7F3] focus-visible:outline-none"
+                          >
+                            <span className="block truncate text-xs font-semibold text-[#302923]">
+                              {result.title}
+                              <span className="ml-2 text-[10px] font-medium text-[#A95032]">
+                                {result.kind}
+                              </span>
+                            </span>
+                            {result.detail && (
+                              <span className="mt-0.5 block truncate text-[10px] text-[#81756D]">
+                                {result.detail}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="px-4 py-4 text-xs text-[#81756D]">
+                        No se encontraron registros que coincidan.
+                      </p>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <button
                   type="button"
-                  onClick={() => setSearchOpen(true)}
+                  onClick={() => {
+                    setSearchOpen(true);
+                    setNotificationsOpen(false);
+                  }}
                   className="w-9 h-9 rounded-full bg-[#FAF8F5] border border-[#EAE5DF] flex items-center justify-center text-[#1C1917] hover:border-[#A35232] transition-colors"
                   title="Buscar"
                 >
@@ -723,17 +1148,103 @@ export default function Dashboard({ user, onLogout }) {
             </form>
 
             {/* Botón circular de Notificaciones */}
-            <button
-              type="button"
-              onClick={() => handleSelectNav("actioncenter")}
-              className="w-9 h-9 rounded-full bg-[#FAF8F5] border border-[#EAE5DF] flex items-center justify-center text-[#1C1917] hover:border-[#A35232] transition-colors relative"
-              title="Notificaciones y pendientes"
-            >
-              <Bell className="w-4 h-4" />
-              {metrics.pendingApprovals + metrics.criticalIssues > 0 && (
-                <span className="w-2 h-2 rounded-full bg-[#A35232] absolute top-2 right-2" />
+            <div ref={notificationsRootRef} className="relative">
+              <button
+                type="button"
+                aria-label={`Notificaciones: ${notifications.length} pendientes`}
+                aria-expanded={notificationsOpen}
+                aria-controls="header-notifications"
+                onClick={() => {
+                  setNotificationsOpen((open) => !open);
+                  setSearchOpen(false);
+                }}
+                className="w-9 h-9 rounded-full bg-[#FAF8F5] border border-[#EAE5DF] flex items-center justify-center text-[#1C1917] hover:border-[#A35232] transition-colors relative"
+                title="Notificaciones y pendientes"
+              >
+                <Bell className="w-4 h-4" />
+                {notifications.length > 0 && (
+                  <span className="w-2 h-2 rounded-full bg-[#A35232] absolute top-2 right-2" />
+                )}
+              </button>
+              {notificationsOpen && (
+                <div
+                  id="header-notifications"
+                  className="absolute right-0 top-full z-[60] mt-2 w-[min(92vw,360px)] overflow-hidden rounded-xl border border-[#E8E0D8] bg-white shadow-[0_8px_24px_rgba(35,27,24,0.14)]"
+                >
+                  <div className="flex items-center justify-between border-b border-[#F0EBE5] px-4 py-3">
+                    <div>
+                      <h2 className="text-xs font-bold text-[#302923]">{t("header.notifications")}</h2>
+                      <p className="mt-0.5 text-[10px] text-[#81756D]">
+                        {notifications.length
+                          ? `${notifications.length} pendiente${notifications.length === 1 ? "" : "s"}`
+                          : t("header.all_caught_up")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectNav("actioncenter");
+                        setNotificationsOpen(false);
+                      }}
+                      className="text-[10px] font-semibold text-[#A95032] hover:underline"
+                    >
+                      {t("nav.action_center")}
+                    </button>
+                  </div>
+                  {notifications.length ? (
+                    <div className="max-h-80 overflow-y-auto py-1">
+                      {notifications.slice(0, 8).map((notification) => (
+                        <button
+                          key={notification.id}
+                          type="button"
+                          onClick={() => handleSelectNotification(notification)}
+                          className="block w-full border-b border-[#F7F3EE] px-4 py-2.5 text-left last:border-b-0 hover:bg-[#FAF7F3]"
+                        >
+                          <span className="block text-[10px] font-semibold text-[#A95032]">
+                            {notification.kind}
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs font-semibold text-[#302923]">
+                            {notification.title}
+                          </span>
+                          {notification.detail && (
+                            <span className="mt-0.5 block truncate text-[10px] text-[#81756D]">
+                              {notification.detail}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="px-4 py-5 text-center text-xs text-[#81756D]">
+                      {t("header.notifications_empty")}
+                    </p>
+                  )}
+                  {notifications.length > 8 && (
+                    <p className="border-t border-[#F0EBE5] px-4 py-2 text-[10px] text-[#81756D]">
+                      Mostrando 8 de {notifications.length} pendientes.
+                    </p>
+                  )}
+                  <div className="border-t border-[#F0EBE5] bg-[#FAF7F3] px-3 py-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectNav("inbox");
+                        setNotificationsOpen(false);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[#A35232] hover:bg-[#8B4522] px-3 py-2 text-xs font-semibold text-white transition-colors"
+                    >
+                      <Inbox className="w-3.5 h-3.5" />
+                      <span>{t("header.view_inbox")}</span>
+                      {inboxItems.filter((item) => item.status === "open").length > 0 && (
+                        <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold">
+                          {inboxItems.filter((item) => item.status === "open").length}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                </div>
               )}
-            </button>
+            </div>
 
             {/* Perfil de usuario en el Header */}
             <div className="flex items-center gap-2.5 pl-1">
@@ -754,27 +1265,59 @@ export default function Dashboard({ user, onLogout }) {
                   {currentRole?.label || "Family Member"}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onLogout}
-                className="p-1.5 text-[#4A433E] hover:text-[#A35232] hover:bg-[#FAF8F5] rounded-full transition-colors"
-                title="Cerrar sesión"
-              >
-                <LogOut className="w-4 h-4" />
-              </button>
+              <LogoutButton onClick={onLogout} />
             </div>
           </div>
         </header>
 
-        {renderView()}
+        <div
+          className={
+            activeNav === "coach"
+              ? "flex flex-1 min-h-0 flex-col pb-16 md:pb-0"
+              : "hidden"
+          }
+          aria-hidden={activeNav !== "coach"}
+        >
+          {renderCoachView()}
+        </div>
+        {activeNav !== "coach" && renderView()}
 
         {/* Footer (solo visible cuando no estamos en Coach para evitar scroll) */}
         {activeNav !== "coach" && (
-          <footer className="py-2.5 text-center text-[11px] text-[#78716C] mt-auto flex-shrink-0">
-            Kalahari Family App • Privado por diseño
+          <footer className="py-2.5 pb-16 md:pb-2.5 text-center text-[11px] text-[#78716C] mt-auto flex-shrink-0">
+            {t("footer.tagline")}
           </footer>
         )}
       </div>
+
+      {/* Navegación móvil inferior priorizando Coach, Inicio, Centro de acciones e Inbox */}
+      <nav
+        aria-label="Navegación móvil principal"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5DFD7] px-2 py-1.5 grid grid-cols-4 gap-1"
+      >
+        {[
+          { id: "coach", label: t("nav.coach"), icon: Bot },
+          { id: "dashboard", label: t("common.today"), icon: Home },
+          { id: "actioncenter", label: t("nav.action_center"), icon: ClipboardList },
+          { id: "inbox", label: t("nav.inbox"), icon: Inbox },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = activeNav === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleSelectNav(item.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-semibold transition-colors ${
+                active ? "bg-[#A35232] text-white" : "text-[#6E655E] hover:bg-[#FAF7F3]"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span className="truncate max-w-full px-1">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* Modal de acciones */}
       <ActionModal

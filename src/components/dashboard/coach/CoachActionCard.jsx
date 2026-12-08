@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Check, X, Pencil, ArrowUpRight, ShieldCheck } from "lucide-react";
+import { Check, X, Pencil, ArrowUpRight, ShieldCheck, AlertTriangle } from "lucide-react";
 
 /**
  * Tarjeta de acción preparada por Kalahari Coach — Flat Design con paleta Kalahari.
@@ -69,6 +69,15 @@ export default function CoachActionCard({
 
       {/* Datos */}
       <div className="p-3.5 space-y-1.5 text-xs">
+        {confirmation.duplicateWarning && confirmation.status === "pending" && (
+          <div
+            role="alert"
+            className="mb-2 flex items-start gap-2 rounded-md border border-[#F59E0B]/50 bg-[#FEF3C7] px-2.5 py-2 text-[11px] font-medium text-[#92400E]"
+          >
+            <AlertTriangle className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-[#B45309]" />
+            <span>{confirmation.duplicateWarning}</span>
+          </div>
+        )}
         {editedDetails.map((d, index) => (
           <div
             key={index}

@@ -10,18 +10,18 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
         setFormData({
           title: initialData.title || "",
           description: initialData.description || "",
-          dueDate: initialData.dueDate || "Hoy, 18:00",
+          dueDate: initialData.dueDate || "",
           priority: initialData.priority || "medium",
-          project: initialData.project || "General",
+          project: initialData.project || "",
         });
       } else if (type === "event") {
         setFormData({
           title: initialData.title || "",
-          date: initialData.date || "Mañana",
-          time: initialData.time || "10:00 AM",
-          location: initialData.location || "Sede Principal",
-          participants: initialData.participants || "Familia Kalahari",
-          coordinator: initialData.coordinator || "Carlos Morales",
+          date: initialData.date || "",
+          time: initialData.time || "",
+          location: initialData.location || "",
+          participants: initialData.participants || "",
+          coordinator: initialData.coordinator || "",
         });
       } else if (type === "fund") {
         setFormData({
@@ -95,7 +95,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                   required
                   value={formData.title || ""}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="Ej: Inspeccionar generador"
+                  placeholder="Nombre de la tarea"
                   className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
                 />
               </div>
@@ -122,7 +122,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                     type="text"
                     value={formData.dueDate || ""}
                     onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
-                    placeholder="Hoy, 18:00"
+                    placeholder="Fecha y hora"
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                   />
                 </div>
@@ -150,7 +150,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                   type="text"
                   value={formData.project || ""}
                   onChange={(e) => setFormData({ ...formData, project: e.target.value })}
-                  placeholder="Ej: Finca Norte / Hogar"
+                  placeholder="Proyecto"
                   className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                 />
               </div>
@@ -168,7 +168,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                   required
                   value={formData.title || ""}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="Ej: Salida médica familiar"
+                  placeholder="Nombre del evento"
                   className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                 />
               </div>
@@ -182,7 +182,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                     type="text"
                     value={formData.date || ""}
                     onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                    placeholder="Viernes 21 Nov"
+                    placeholder="Fecha"
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                   />
                 </div>
@@ -194,7 +194,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                     type="text"
                     value={formData.time || ""}
                     onChange={(e) => setFormData({ ...formData, time: e.target.value })}
-                    placeholder="10:00 AM"
+                    placeholder="Hora"
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                   />
                 </div>
@@ -208,7 +208,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                   type="text"
                   value={formData.location || ""}
                   onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                  placeholder="Ej: Centro Médico / Ciudad"
+                  placeholder="Ubicación"
                   className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                 />
               </div>
@@ -221,7 +221,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                   type="text"
                   value={formData.participants || ""}
                   onChange={(e) => setFormData({ ...formData, participants: e.target.value })}
-                  placeholder="Ej: Sofía M., Carlos M."
+                  placeholder="Participantes"
                   className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                 />
               </div>
@@ -239,7 +239,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                   required
                   value={formData.title || ""}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="Ej: Repuestos generador solar"
+                  placeholder="Concepto"
                   className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                 />
               </div>
@@ -254,7 +254,7 @@ export default function ActionModal({ isOpen, onClose, type = "task", onSave, in
                     required
                     value={formData.amount || ""}
                     onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    placeholder="$450.00"
+                    placeholder="Importe"
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:bg-white focus:border-blue-600"
                   />
                 </div>

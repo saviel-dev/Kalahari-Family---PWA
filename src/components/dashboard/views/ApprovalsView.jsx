@@ -17,59 +17,68 @@ export default function ApprovalsView({ approvals, onApprove, onReject, onNewReq
     rejected: approvals.filter((a) => a.status === "rejected").length,
   };
 
-  const getUrgencyBadge = (u) => {
-    const map = { high: "bg-rose-50 text-rose-700 border-rose-200 Urgente", medium: "bg-amber-50 text-amber-700 border-amber-200 Media" };
-    const [cls, label] = (map[u] || "bg-[#F5EFE7] text-[#78716C] border-[#E8E3DD] Normal").split(" ");
-    return <span className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border ${cls}`}>{label || "Normal"}</span>;
+  const getUrgencyBadge = (urgency) => {
+    const config = {
+      high: { label: "Urgente", className: "bg-[#C83C32] text-white" },
+      medium: { label: "Media", className: "bg-[#EA580C] text-white" },
+    };
+    const badge = config[urgency] || { label: "Normal", className: "bg-[#81756D] text-white" };
+    return <span className={`inline-flex rounded-md px-2 py-1 text-[10px] font-semibold ${badge.className}`}>{badge.label}</span>;
   };
 
   const getStatusBadge = (s) => {
-    if (s === "approved") return <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Aprobada</span>;
-    if (s === "rejected") return <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-rose-50 text-rose-700 border border-rose-200">Rechazada</span>;
-    return <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-700 border border-amber-200">Pendiente</span>;
+    if (s === "approved") return <span className="inline-flex rounded-md bg-[#27804A] px-2 py-1 text-[10px] font-semibold text-white">Aprobada</span>;
+    if (s === "rejected") return <span className="inline-flex rounded-md bg-[#C83C32] px-2 py-1 text-[10px] font-semibold text-white">Rechazada</span>;
+    return <span className="inline-flex rounded-md bg-[#EA580C] px-2 py-1 text-[10px] font-semibold text-white">Pendiente</span>;
   };
 
   return (
-    <main className="flex-1 w-full px-6 sm:px-8 lg:px-10 py-6 sm:py-8 space-y-5">
+    <main className="flex-1 w-full space-y-5 px-4 py-5 text-[#302923] sm:px-6 lg:px-8">
       {/* Encabezado */}
-      <div className="flex items-center justify-between pb-4 border-b border-[#E8E3DD]">
+      <div className="flex flex-col gap-4 rounded-xl border border-[#E8E0D8] bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[#F5E8DF] border border-[#DDD5CA] flex items-center justify-center">
-            <ShieldCheck className="w-4 h-4 text-[#8B4522]" />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#A95032] text-white">
+            <ShieldCheck className="h-4 w-4" />
           </div>
           <div>
-            <h1 className="headline-font text-[22px] font-medium text-[#1C1917] tracking-tight">Action Center</h1>
-            <p className="text-[13px] text-[#78716C]">Solicitudes que requieren autorización</p>
+            <h1 className="headline-font text-xl font-semibold tracking-tight text-[#302923]">Action Center</h1>
+            <p className="text-xs text-[#81756D]">Solicitudes que requieren autorización</p>
           </div>
         </div>
         <button
+          type="button"
           onClick={onNewRequest}
-          className="flex items-center gap-1.5 px-4 py-2 text-[13px] font-medium bg-[#8B4522] hover:bg-[#7A3B1C] text-white rounded-xl transition-colors shadow-sm"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#A95032] px-3.5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#8F4028] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A95032]/40"
         >
-          <Plus className="w-3.5 h-3.5" />
+          <Plus className="h-3.5 w-3.5" />
           Nueva solicitud
         </button>
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {[
-          { label: "Pendientes", value: stats.pending, cls: "text-[#8B4522] bg-[#F5E8DF] border-[#DDD5CA]" },
-          { label: "Aprobadas", value: stats.approved, cls: "text-emerald-700 bg-emerald-50 border-emerald-200" },
-          { label: "Rechazadas", value: stats.rejected, cls: "text-rose-700 bg-rose-50 border-rose-200" },
-        ].map((s) => (
-          <div key={s.label} className={`rounded-xl border p-3 ${s.cls}`}>
-            <p className="text-xl font-bold leading-none">{s.value}</p>
-            <p className="text-[11px] font-medium mt-1 opacity-80">{s.label}</p>
+          { label: "Pendientes", value: stats.pending, icon: Clock, color: "bg-[#EA580C]" },
+          { label: "Aprobadas", value: stats.approved, icon: Check, color: "bg-[#27804A]" },
+          { label: "Rechazadas", value: stats.rejected, icon: X, color: "bg-[#C83C32]" },
+        ].map(({ label, value, icon: Icon, color }) => (
+          <div key={label} className="flex items-center gap-3 rounded-xl border border-[#E8E0D8] bg-white p-3.5">
+            <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-white ${color}`}>
+              <Icon className="h-4 w-4" />
+            </span>
+            <div>
+              <p className="text-xl font-bold leading-none text-[#302923]">{value}</p>
+              <p className="mt-1 text-[11px] font-medium text-[#81756D]">{label}</p>
+            </div>
           </div>
         ))}
       </div>
 
       {/* Filtros */}
-      <div className="flex items-center gap-1 bg-[#EDE7DE] p-0.5 rounded-lg w-fit text-[12px]">
+      <div className="flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-[#E8E0D8] bg-white p-1 text-xs">
         {[{ key: "pending", l: "Pendientes" }, { key: "approved", l: "Aprobadas" }, { key: "rejected", l: "Rechazadas" }, { key: "all", l: "Todas" }].map((f) => (
-          <button key={f.key} onClick={() => setFilter(f.key)}
-            className={`px-3 py-1.5 rounded-md transition-all ${filter === f.key ? "bg-white font-semibold text-[#1C1917] shadow-sm" : "text-[#78716C] hover:text-[#44403C]"}`}>
+          <button key={f.key} type="button" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}
+            className={`whitespace-nowrap rounded-md px-3 py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A95032]/40 ${filter === f.key ? "bg-[#A95032] font-semibold text-white" : "text-[#6E655E] hover:bg-[#F7F3EE] hover:text-[#302923]"}`}>
             {f.l}
           </button>
         ))}
@@ -78,41 +87,41 @@ export default function ApprovalsView({ approvals, onApprove, onReject, onNewReq
       {/* Lista */}
       <div className="space-y-3">
         {filtered.length === 0 ? (
-          <div className="py-14 text-center bg-white border border-[#E8E3DD] rounded-2xl">
-            <ShieldCheck className="w-9 h-9 text-[#DDD5CA] mx-auto mb-2" />
-            <p className="text-[13px] text-[#A8A29E]">No hay solicitudes en esta categoría.</p>
+          <div className="rounded-xl border border-[#E8E0D8] bg-white py-14 text-center">
+            <ShieldCheck className="mx-auto mb-2 h-9 w-9 text-[#C8BFB5]" />
+            <p className="text-[13px] text-[#81756D]">No hay solicitudes en esta categoría.</p>
           </div>
         ) : (
           filtered.map((appr) => (
-            <div key={appr.id} className="bg-white border border-[#E8E3DD] rounded-2xl p-4 hover:border-[#C8BFB5] transition-all">
-              <div className="flex items-start justify-between gap-3">
+            <article key={appr.id} className="rounded-xl border border-[#E8E0D8] bg-white p-4 transition-colors hover:border-[#CFA28F] hover:bg-[#FFFCF9]">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap mb-1">
-                    <span className="text-[10px] font-semibold text-[#A8A29E] uppercase tracking-wide">{appr.type}</span>
+                    <span className="rounded-md bg-[#F7F3EE] px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#6E655E]">{appr.type}</span>
                     {getUrgencyBadge(appr.urgency)}
                     {getStatusBadge(appr.status)}
                   </div>
-                  <h3 className="text-[13px] font-semibold text-[#1C1917]">{appr.title}</h3>
-                  <div className="flex items-center gap-4 mt-1.5 text-[12px] text-[#78716C]">
-                    <span className="flex items-center gap-1"><User className="w-3 h-3 text-[#A8A29E]" />{appr.requester}</span>
-                    <span className="flex items-center gap-1"><Clock className="w-3 h-3 text-[#A8A29E]" />{appr.date}</span>
-                    {appr.amount && <span className="font-semibold text-[#1C1917]">{appr.amount}</span>}
+                  <h3 className="text-[13px] font-semibold text-[#302923]">{appr.title}</h3>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#81756D]">
+                    <span className="flex items-center gap-1"><User className="h-3 w-3 text-[#A95032]" />{appr.requester}</span>
+                    <span className="flex items-center gap-1"><Clock className="h-3 w-3 text-[#A95032]" />{appr.date}</span>
+                    {appr.amount && <span className="font-semibold text-[#302923]">{appr.amount}</span>}
                   </div>
                 </div>
                 {appr.status === "pending" && (
-                  <div className="flex gap-2 flex-shrink-0">
-                    <button onClick={() => onApprove(appr.id)}
-                      className="flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors">
-                      <Check className="w-3 h-3" />Aprobar
+                  <div className="flex flex-wrap gap-2 sm:flex-shrink-0">
+                    <button type="button" aria-label={`Aprobar solicitud: ${appr.title}`} onClick={() => onApprove(appr.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#27804A] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#21683D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#27804A]/40">
+                      <Check className="h-3.5 w-3.5" /> Aprobar
                     </button>
-                    <button onClick={() => onReject(appr.id)}
-                      className="flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium rounded-lg bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors">
-                      <X className="w-3 h-3" />Rechazar
+                    <button type="button" aria-label={`Rechazar solicitud: ${appr.title}`} onClick={() => onReject(appr.id)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#C83C32] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#A72E27] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C83C32]/40">
+                      <X className="h-3.5 w-3.5" /> Rechazar
                     </button>
                   </div>
                 )}
               </div>
-            </div>
+            </article>
           ))
         )}
       </div>

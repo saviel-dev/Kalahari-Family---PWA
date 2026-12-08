@@ -1,8 +1,57 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createTimeline, stagger } from "animejs";
+import { onAuthStateChanged, signOut } from "firebase/auth";
 import logoSvg from "./assets/logo.svg";
 import AuthModal from "./components/AuthModal.jsx";
+import HouseholdSetup from "./components/HouseholdSetup.jsx";
 import Dashboard from "./components/dashboard/Dashboard.jsx";
+import { firebaseAuth, getFirebaseAuthErrorMessage } from "./firebase";
+import {
+  configurePhase1IdentityTokenProvider,
+  phase1Api,
+} from "./services/phase1Api";
+import {
+  clearIdleSessionActivity,
+  getIdleSessionStorageKey,
+  isIdleSessionExpired,
+  readIdleSessionLastActivity,
+  startIdleSessionMonitor,
+} from "./services/idleSession";
+
+configurePhase1IdentityTokenProvider(async () => {
+  const activeUser = firebaseAuth?.currentUser;
+  return activeUser ? activeUser.getIdToken() : "";
+});
+
+function mapFirebaseUser(firebaseUser, apiUser) {
+  const email = firebaseUser.email || "";
+  const name = firebaseUser.displayName || email.split("@")[0] || "Usuario";
+  const avatar = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] || "")
+    .join("")
+    .toUpperCase();
+  const roleMap = {
+    system_owner: "admin",
+    household_admin: "admin",
+    finance_admin: "finance",
+    department_leader: "agriculture",
+    household_member: "family",
+    viewer: "viewer",
+  };
+
+  return {
+    id: firebaseUser.uid,
+    name,
+    email,
+    role: roleMap[apiUser?.roleCode] || "family",
+    apiRoleCode: apiUser?.roleCode || "household_member",
+    permissions: apiUser?.permissions || [],
+    avatar,
+  };
+}
 
 function Logotipo() {
   return (
@@ -109,41 +158,192 @@ function PieDePagina() {
 }
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState(() => {
-    // Restaurar sesión previa si existe
-    try {
-      const saved = localStorage.getItem("kalahari_user");
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
+  const [currentUser, setCurrentUser] = useState(null);
+  const [currentOrganization, setCurrentOrganization] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState("signin");
+  const idleMonitorRef = useRef(null);
+  const idleUserIdRef = useRef("");
+
+  useEffect(() => {
+    const handleBackendError = (event) => {
+      const message = event.detail?.message;
+      if (typeof message === "string" && message.trim()) {
+        setAuthNotice(message);
+      }
+    };
+
+    window.addEventListener("kalahari:backend-error", handleBackendError);
+    return () =>
+      window.removeEventListener("kalahari:backend-error", handleBackendError);
+  }, []);
+
+  useEffect(() => {
+    if (!firebaseAuth) {
+      setAuthReady(true);
+      return undefined;
+    }
+
+    let active = true;
+    let authChangeId = 0;
+    const unsubscribe = onAuthStateChanged(
+      firebaseAuth,
+      (firebaseUser) => {
+        const currentChangeId = ++authChangeId;
+        if (!firebaseUser) {
+          idleMonitorRef.current?.();
+          idleMonitorRef.current = null;
+          if (idleUserIdRef.current) {
+            clearIdleSessionActivity(
+              window.localStorage,
+              idleUserIdRef.current
+            );
+            idleUserIdRef.current = "";
+          }
+          setCurrentUser(null);
+          setCurrentOrganization(null);
+          setAuthReady(true);
+          return;
+        }
+
+        const lastActivityAt = readIdleSessionLastActivity(
+          window.localStorage,
+          firebaseUser.uid
+        );
+        if (
+          lastActivityAt !== null &&
+          isIdleSessionExpired(lastActivityAt)
+        ) {
+          clearIdleSessionActivity(window.localStorage, firebaseUser.uid);
+          setCurrentUser(null);
+          setCurrentOrganization(null);
+          setAuthNotice(
+            "Tu sesión se cerró por una hora de inactividad. Inicia sesión de nuevo."
+          );
+          setAuthReady(true);
+          void signOut(firebaseAuth).catch((error) => {
+            setAuthNotice(getFirebaseAuthErrorMessage(error));
+          });
+          return;
+        }
+
+        if (idleUserIdRef.current !== firebaseUser.uid) {
+          idleMonitorRef.current?.();
+          idleUserIdRef.current = firebaseUser.uid;
+          idleMonitorRef.current = startIdleSessionMonitor({
+            userId: firebaseUser.uid,
+            onIdle: async () => {
+              idleUserIdRef.current = "";
+              setAuthNotice(
+                "Tu sesión se cerró por una hora de inactividad. Inicia sesión de nuevo."
+              );
+              try {
+                await signOut(firebaseAuth);
+              } catch (error) {
+                setAuthNotice(getFirebaseAuthErrorMessage(error));
+              }
+            },
+          });
+        }
+
+        setAuthReady(false);
+        void phase1Api
+          .bootstrap({
+            displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0],
+            locale: "es",
+          })
+          .then(({ user: apiUser, organization }) => {
+            if (!active || currentChangeId !== authChangeId) return;
+            setCurrentUser(mapFirebaseUser(firebaseUser, apiUser));
+            setCurrentOrganization(organization);
+            setAuthNotice("");
+          })
+          .catch((error) => {
+            if (!active || currentChangeId !== authChangeId) return;
+            setCurrentUser(null);
+            setCurrentOrganization(null);
+            setAuthNotice(
+              error?.message ||
+                "No se pudo validar la sesión con la API de Kalahari. Comprueba que el servidor esté disponible."
+            );
+          })
+          .finally(() => {
+            if (active && currentChangeId === authChangeId) setAuthReady(true);
+          });
+      },
+      (error) => {
+        setAuthNotice(getFirebaseAuthErrorMessage(error));
+        setAuthReady(true);
+      }
+    );
+
+    return () => {
+      active = false;
+      authChangeId += 1;
+      idleMonitorRef.current?.();
+      idleMonitorRef.current = null;
+      unsubscribe();
+    };
+  }, []);
 
   const handleOpenAuth = (mode = "signin") => {
     setAuthMode(mode);
     setIsAuthOpen(true);
   };
 
-  const handleLoginSuccess = (userData) => {
-    setCurrentUser(userData);
+  const handleLoginSuccess = async (firebaseUser, meta = {}) => {
+    setAuthNotice("");
     setIsAuthOpen(false);
-    try {
-      localStorage.setItem("kalahari_user", JSON.stringify(userData));
-    } catch {}
+    if (firebaseUser && meta?.displayName) {
+      try {
+        const { user: apiUser, organization } = await phase1Api.bootstrap({
+          displayName: meta.displayName,
+          locale: "es",
+        });
+        setCurrentUser(
+          mapFirebaseUser(
+            { ...firebaseUser, displayName: meta.displayName },
+            apiUser
+          )
+        );
+        setCurrentOrganization(organization);
+      } catch {
+        // onAuthStateChanged también sincroniza la sesión
+      }
+    }
   };
 
-  const handleLogout = () => {
-    setCurrentUser(null);
+  const handleLogout = async () => {
+    if (!firebaseAuth) {
+      setAuthNotice("No se pudo cerrar la sesión porque Firebase no está configurado.");
+      return;
+    }
+
     try {
-      localStorage.removeItem("kalahari_user");
-    } catch {}
+      await phase1Api.logout();
+    } catch (error) {
+      setAuthNotice(error?.message || "No se pudo cerrar la sesión de la API.");
+    }
+
+    try {
+      if (currentUser?.id) {
+        clearIdleSessionActivity(window.localStorage, currentUser.id);
+      }
+      await signOut(firebaseAuth);
+    } catch (error) {
+      setAuthNotice(getFirebaseAuthErrorMessage(error));
+    }
+  };
+
+  const handleHouseholdSetupComplete = async (setup) => {
+    const { organization } = await phase1Api.updateOrganization(setup);
+    setCurrentOrganization(organization);
   };
 
   useEffect(() => {
-    if (currentUser) return;
+    if (!authReady || currentUser) return;
 
     // Respetar preferencias de reducción de movimiento por accesibilidad
     const prefersReducedMotion = window.matchMedia(
@@ -262,11 +462,49 @@ export default function App() {
     return () => {
       tl.revert();
     };
-  }, [currentUser]);
+  }, [currentUser, authReady]);
+
+  if (!authReady) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-[#F7F3EE] text-sm text-[#81756D]">
+        Verificando sesión...
+      </main>
+    );
+  }
+
+  if (currentUser && currentOrganization && !currentOrganization.setupCompleted) {
+    return (
+      <HouseholdSetup
+        initialName={currentOrganization.name}
+        initialTimezone={currentOrganization.timezone}
+        initialCurrency={currentOrganization.defaultCurrency}
+        onComplete={handleHouseholdSetupComplete}
+      />
+    );
+  }
 
   // Si el usuario está autenticado, renderizar el Dashboard
   if (currentUser) {
-    return <Dashboard user={currentUser} onLogout={handleLogout} />;
+    return (
+      <>
+        <Dashboard user={currentUser} onLogout={handleLogout} />
+        {authNotice && (
+          <div
+            role="status"
+            className="fixed right-4 top-4 z-[60] flex max-w-md items-start gap-3 rounded-lg border border-[#E8E0D8] bg-white px-4 py-3 text-xs text-[#514740]"
+          >
+            <p className="flex-1">{authNotice}</p>
+            <button
+              type="button"
+              onClick={() => setAuthNotice("")}
+              className="font-semibold text-[#A95032] hover:underline"
+            >
+              Cerrar
+            </button>
+          </div>
+        )}
+      </>
+    );
   }
 
   // De lo contrario, renderizar la Landing Page
@@ -284,7 +522,16 @@ export default function App() {
         onClose={() => setIsAuthOpen(false)}
         initialMode={authMode}
         onLoginSuccess={handleLoginSuccess}
+        onAuthWarning={setAuthNotice}
       />
+      {authNotice && (
+        <div
+          role="alert"
+          className="fixed bottom-4 left-4 right-4 z-[60] mx-auto max-w-lg rounded-lg border border-[#F0C4C1] bg-white px-4 py-3 text-xs text-[#A72E27]"
+        >
+          {authNotice}
+        </div>
+      )}
     </>
   );
 }

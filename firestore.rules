@@ -1,0 +1,191 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function householdPath(householdId) {
+      return /databases/$(database)/documents/households/$(householdId);
+    }
+
+    function memberPath(householdId, memberUid) {
+      return /databases/$(database)/documents/households/$(householdId)/members/$(memberUid);
+    }
+
+    function isOwner(householdId) {
+      return signedIn()
+        && get(householdPath(householdId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isActiveMember(householdId) {
+      return signedIn()
+        && exists(memberPath(householdId, request.auth.uid))
+        && get(memberPath(householdId, request.auth.uid)).data.active == true;
+    }
+
+    function memberRole(householdId) {
+      return get(memberPath(householdId, request.auth.uid)).data.role;
+    }
+
+    function canReadHousehold(householdId) {
+      return isOwner(householdId) || isActiveMember(householdId);
+    }
+
+    function canWriteCollection(householdId, collectionName) {
+      return isOwner(householdId)
+        || (
+          isActiveMember(householdId)
+          && (
+            memberRole(householdId) == 'admin'
+            || (
+              memberRole(householdId) == 'finance'
+                && collectionName in [
+                  'approvals',
+                  'businesses',
+                  'transactions',
+                  'activity',
+                  'coachSessions'
+                ]
+            )
+            || (
+              memberRole(householdId) == 'agriculture'
+              && collectionName in [
+                'tasks',
+                'projects',
+                'events',
+                'issues',
+                'maintenance',
+                'departments',
+                'assets',
+                'inventory',
+                'activity',
+                'coachSessions'
+              ]
+            )
+            || (
+              memberRole(householdId) == 'family'
+              && collectionName in [
+                'tasks',
+                'events',
+                'maintenance',
+                'people',
+                'teams',
+                'documents',
+                'coachSessions',
+                'activity'
+              ]
+            )
+          )
+        );
+    }
+
+    function supportedCollection(collectionName) {
+      return collectionName in [
+        'tasks',
+        'projects',
+        'events',
+        'approvals',
+        'issues',
+        'maintenance',
+        'departments',
+        'activity',
+        'people',
+        'teams',
+        'reminders',
+        'memoryRecords',
+        'recommendations',
+        'documents',
+        'assets',
+        'inventory',
+        'businesses',
+        'transactions',
+        'settings',
+        'coachSessions'
+      ];
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.uid == userId
+        && (
+          (
+            request.auth.uid == userId
+            && request.resource.data.householdId == userId
+            && isOwner(userId)
+            && get(memberPath(userId, userId)).data.role == 'owner'
+          )
+          || (
+            isOwner(request.resource.data.householdId)
+            && get(memberPath(request.resource.data.householdId, userId)).data.active == true
+            && get(memberPath(request.resource.data.householdId, userId)).data.role
+              == request.resource.data.role
+          )
+        );
+      allow update: if signedIn()
+        && request.resource.data.uid == userId
+        && request.resource.data.householdId == resource.data.householdId
+        && isOwner(resource.data.householdId);
+      allow delete: if false;
+    }
+
+    match /households/{householdId} {
+      allow create: if signedIn()
+        && request.auth.uid == householdId
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['ownerUid', 'schemaVersion', 'createdAt']);
+      allow get: if signedIn()
+        && (
+          request.auth.uid == householdId
+          || isOwner(householdId)
+          || isActiveMember(householdId)
+        );
+      allow list: if false;
+      allow update: if isOwner(householdId)
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && request.resource.data.schemaVersion == resource.data.schemaVersion;
+      allow delete: if false;
+
+      match /members/{memberUid} {
+        allow get, list: if isOwner(householdId)
+          || (signedIn() && request.auth.uid == memberUid);
+        allow create: if isOwner(householdId)
+          && request.resource.data.uid == memberUid
+          && request.resource.data.active == true
+          && (
+            (memberUid == request.auth.uid && request.resource.data.role == 'owner')
+            || (
+              memberUid != request.auth.uid
+              && request.resource.data.role in ['admin', 'finance', 'agriculture', 'family']
+            )
+          );
+        allow update: if isOwner(householdId)
+          && request.resource.data.uid == memberUid
+          && request.resource.data.role in ['admin', 'finance', 'agriculture', 'family']
+          && request.resource.data.active is bool;
+        allow delete: if isOwner(householdId)
+          && memberUid != request.auth.uid;
+      }
+
+      match /meta/{documentId} {
+        allow read, create, update: if isOwner(householdId)
+          || (
+            signedIn()
+            && request.auth.uid == documentId
+            && isActiveMember(householdId)
+          );
+        allow delete: if false;
+      }
+
+      match /{collectionName}/{documentId} {
+        allow read: if supportedCollection(collectionName)
+          && canReadHousehold(householdId);
+        allow create, update, delete: if supportedCollection(collectionName)
+          && canWriteCollection(householdId, collectionName);
+      }
+    }
+  }
+}

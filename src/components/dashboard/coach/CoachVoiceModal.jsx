@@ -15,16 +15,8 @@ import {
 export default function CoachVoiceModal({ isOpen, onClose, onSwitchToText }) {
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(80);
-  const [voicePhase, setVoicePhase] = useState("standby");
 
   if (!isOpen) return null;
-
-  const phaseMeta = {
-    standby: { label: "Canal de voz en espera", color: "bg-[#231B18]" },
-    listening: { label: "Escuchando...", color: "bg-[#A35232]" },
-    processing: { label: "Procesando...", color: "bg-[#78716C]" },
-    speaking: { label: "Respondiendo...", color: "bg-[#2F6F4E]" },
-  };
 
   return (
     <div
@@ -57,42 +49,17 @@ export default function CoachVoiceModal({ isOpen, onClose, onSwitchToText }) {
         </div>
 
         <div className="p-6 bg-[#FAF7F3] flex flex-col items-center text-center space-y-4">
-          <div
-            className={`w-20 h-20 rounded-full ${phaseMeta[voicePhase].color} text-white flex items-center justify-center border-4 border-white`}
-          >
+          <div className="w-20 h-20 rounded-full bg-[#231B18] text-white flex items-center justify-center border-4 border-white">
             {isMuted ? <MicOff className="w-8 h-8" /> : <Mic className="w-8 h-8" />}
           </div>
 
           <div className="space-y-1">
-            <span
-              className={`inline-block px-2.5 py-0.5 rounded text-[11px] font-bold text-white ${phaseMeta[voicePhase].color}`}
-            >
-              {isMuted ? "Silenciado" : phaseMeta[voicePhase].label}
+            <span className="inline-block px-2.5 py-0.5 rounded text-[11px] font-bold text-white bg-[#231B18]">
+              {isMuted ? "Silenciado" : "Canal de voz no conectado"}
             </span>
             <p className="text-xs text-[#4A433E] max-w-xs mx-auto pt-1">
-              Interfaz preparada para audio bidireccional. El canal de voz en tiempo real aún no está conectado al servidor.
+              El audio bidireccional en tiempo real aún no está conectado al servidor. Usa el botón de dictado en el compositor o continúa por texto.
             </p>
-          </div>
-
-          <div className="w-full grid grid-cols-3 gap-1.5">
-            {[
-              { id: "listening", label: "Escucha" },
-              { id: "processing", label: "Proceso" },
-              { id: "speaking", label: "Respuesta" },
-            ].map((st) => (
-              <button
-                key={st.id}
-                type="button"
-                onClick={() => setVoicePhase(voicePhase === st.id ? "standby" : st.id)}
-                className={`py-1.5 rounded border text-[11px] font-semibold transition-colors ${
-                  voicePhase === st.id
-                    ? "bg-[#A35232] text-white border-[#A35232]"
-                    : "bg-white text-[#4A433E] border-[#DDD5CB]"
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
           </div>
 
           <div className="w-full bg-white border border-[#E5DFD7] rounded-md px-3 py-2 flex items-center gap-2.5">

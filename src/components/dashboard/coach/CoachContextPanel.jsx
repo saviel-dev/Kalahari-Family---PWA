@@ -1,14 +1,6 @@
 import React, { useState } from "react";
 import { X, Clock, UserPlus, Play, Eye, BellOff } from "lucide-react";
 
-const TEAM_DELEGATES = [
-  "Manuel Rivas",
-  "Abdou Diallo",
-  "Laura Domínguez",
-  "Elena Castro",
-  "Juan Pérez",
-];
-
 /**
  * Panel secundario de Contexto y Recomendaciones Proactivas — Paleta Kalahari.
  * Diseño limpio, compacto y contraíble para no sobrecargar la conversación.
@@ -16,6 +8,7 @@ const TEAM_DELEGATES = [
 export default function CoachContextPanel({
   userRole,
   roleLabel,
+  people = [],
   metrics = {},
   reminders = [],
   proactiveRecommendations = [],
@@ -24,6 +17,9 @@ export default function CoachContextPanel({
   onDelegateRecommendation,
   onClosePanel,
 }) {
+  const teamDelegates = people
+    .filter((person) => person?.name)
+    .map((person) => person.name);
   const [expandedDetailId, setExpandedDetailId] = useState(null);
   const [delegatingId, setDelegatingId] = useState(null);
 
@@ -124,19 +120,25 @@ export default function CoachContextPanel({
 
                   {isDelegating && (
                     <div className="pt-1.5 border-t border-[#EDE7DF] flex flex-wrap gap-1">
-                      {TEAM_DELEGATES.map((person) => (
-                        <button
-                          key={person}
-                          type="button"
-                          onClick={() => {
-                            onDelegateRecommendation(rec, person);
-                            setDelegatingId(null);
-                          }}
-                          className="px-2 py-0.5 rounded bg-[#FAF7F3] hover:bg-[#A35232] hover:text-white border border-[#D5CCC2] text-[10.5px] font-medium text-[#231B18] transition-colors"
-                        >
-                          {person}
-                        </button>
-                      ))}
+                      {teamDelegates.length ? (
+                        teamDelegates.map((person) => (
+                          <button
+                            key={person}
+                            type="button"
+                            onClick={() => {
+                              onDelegateRecommendation(rec, person);
+                              setDelegatingId(null);
+                            }}
+                            className="px-2 py-0.5 rounded bg-[#FAF7F3] hover:bg-[#A35232] hover:text-white border border-[#D5CCC2] text-[10.5px] font-medium text-[#231B18] transition-colors"
+                          >
+                            {person}
+                          </button>
+                        ))
+                      ) : (
+                        <p className="text-[11px] text-[#6E655E]">
+                          No hay personas registradas para delegar.
+                        </p>
+                      )}
                     </div>
                   )}
 

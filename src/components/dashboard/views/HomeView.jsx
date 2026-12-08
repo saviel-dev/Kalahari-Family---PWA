@@ -20,6 +20,7 @@ import {
   TableRow,
   TableCell,
 } from "../../ui/table";
+import StatusStatCard from "../ui/StatusStatCard";
 
 const WEEK_DAYS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
 const MONTH_NAMES = [
@@ -230,37 +231,17 @@ export default function HomeView({
     <main className="flex-1 w-full px-4 sm:px-6 py-3.5 space-y-4">
       {/* FILA 1: 4 KPI Cards horizontales */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
-        {statCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <button
-              key={card.label}
-              type="button"
-              onClick={() => onNavigateTo && onNavigateTo(card.nav)}
-              className="bg-white border border-[#EAE5DF]/90 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 text-left shadow-[0_2px_10px_rgba(35,27,24,0.03)] hover:border-[#D5CCC2] hover:shadow-sm transition-all group"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 shadow-sm ${card.iconBoxClass}`}
-                >
-                  <Icon className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-[#78716C] truncate group-hover:text-[#231B18] transition-colors">
-                    {card.label}
-                  </p>
-                  <p className="text-[21px] font-bold text-[#1C1917] leading-tight tracking-tight mt-0.5">
-                    {card.count}
-                  </p>
-                </div>
-              </div>
-
-              <span className="px-2 py-0.5 rounded-full bg-[#1C1917] text-white text-[9.5px] font-semibold flex-shrink-0 self-end">
-                {card.badge}
-              </span>
-            </button>
-          );
-        })}
+        {statCards.map((card) => (
+          <StatusStatCard
+            key={card.label}
+            label={card.label}
+            count={card.count}
+            badge={card.badge}
+            icon={card.icon}
+            iconBoxClass={card.iconBoxClass}
+            onClick={() => onNavigateTo && onNavigateTo(card.nav)}
+          />
+        ))}
       </div>
 
       {/* FILA 2: Actividad Reciente (Origin UI Table) + Mini Calendario */}

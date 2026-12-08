@@ -9,7 +9,6 @@ export default function DashboardHeader({
   onOpenCoach,
   onOpenMobileSidebar,
   activeNavTitle = "Dashboard",
-  notificationsCount = 3,
 }) {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -21,7 +20,9 @@ export default function DashboardHeader({
     month: "short",
   }).format(new Date());
 
-  const currentRole = ROLES.find((r) => r.id === user.role) || ROLES[0];
+  const currentRole =
+    ROLES.find((r) => r.id === user.role) ||
+    ROLES.find((r) => r.id === "family");
 
   return (
     <header className="sticky top-0 z-20 w-full bg-white border-b border-slate-200 h-14 flex items-center justify-between px-3 sm:px-6">
@@ -66,30 +67,15 @@ export default function DashboardHeader({
             aria-label="Ver notificaciones"
           >
             <Bell className="w-4 h-4" />
-            {notificationsCount > 0 && (
-              <span className="absolute top-1 right-1 w-2 h-2 bg-blue-600 rounded-full" />
-            )}
           </button>
 
           {showNotifications && (
             <div className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-lg border border-slate-200 p-3 z-40 text-xs">
-              <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 font-semibold text-slate-900">
+              <div className="pb-2 mb-2 border-b border-slate-100 font-semibold text-slate-900">
                 <span>Notificaciones recientes</span>
-                <span className="text-[10px] text-blue-600 font-normal">3 nuevas</span>
               </div>
-              <div className="space-y-2">
-                <div className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors">
-                  <p className="font-medium text-slate-800">Nueva solicitud de fondos</p>
-                  <p className="text-[11px] text-slate-500">Repuestos generador solar ($1,450.00)</p>
-                </div>
-                <div className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors">
-                  <p className="font-medium text-slate-800">Recordatorio médico</p>
-                  <p className="text-[11px] text-slate-500">Visita pediátrica programada para el jueves</p>
-                </div>
-                <div className="p-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors">
-                  <p className="font-medium text-slate-800">Alerta de infraestructura</p>
-                  <p className="text-[11px] text-slate-500">Fallo sensor pozo de agua #2</p>
-                </div>
+              <div className="py-4 text-center text-slate-500">
+                No hay notificaciones.
               </div>
             </div>
           )}
@@ -104,7 +90,7 @@ export default function DashboardHeader({
             className="flex items-center gap-2 p-1 pl-1.5 rounded-lg hover:bg-slate-100 transition-colors"
           >
             <div className="w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center text-[10px] font-semibold">
-              {user.avatar || "CM"}
+              {user.avatar || "US"}
             </div>
             <div className="text-left hidden lg:block">
               <p className="text-xs font-semibold text-slate-900 leading-tight">

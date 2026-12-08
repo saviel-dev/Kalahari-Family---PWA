@@ -28,7 +28,7 @@ export default function ManagementActivityModal({
   initialType = null,
   defaultDepartment = "",
   departments = [],
-  currentUserName = "Carlos Morales",
+  currentUserName = "",
   onClose,
   onSave,
 }) {
@@ -36,7 +36,7 @@ export default function ManagementActivityModal({
   const [form, setForm] = useState({});
 
   const defaultDeptName =
-    defaultDepartment || departments[0]?.name || "Household Operations";
+    defaultDepartment || departments[0]?.name || "";
 
   useEffect(() => {
     if (!isOpen) return;
@@ -47,19 +47,19 @@ export default function ManagementActivityModal({
   const resetFormForType = (type, deptName) => {
     switch (type) {
       case "task":
-        setForm({ title: "", description: "", assignedTo: currentUserName, department: deptName, dueDate: "Hoy, 18:00", priority: "medium" });
+        setForm({ title: "", description: "", assignedTo: currentUserName, department: deptName, dueDate: "", priority: "medium" });
         break;
       case "project":
-        setForm({ name: "", description: "", leader: currentUserName, collaborators: "", department: deptName, dueDate: "15 Dic, 2026", priority: "medium", status: "activo" });
+        setForm({ name: "", description: "", leader: currentUserName, collaborators: "", department: deptName, dueDate: "", priority: "medium", status: "activo" });
         break;
       case "issue":
-        setForm({ title: "", description: "", responsible: currentUserName, department: deptName, nextReview: "Hoy, 17:00", nextAction: "", priority: "high" });
+        setForm({ title: "", description: "", responsible: currentUserName, department: deptName, nextReview: "", nextAction: "", priority: "high" });
         break;
       case "maintenance":
-        setForm({ problem: "", location: "", requester: currentUserName, assignedTo: "Manuel Rivas", department: deptName === "Household Operations" ? "Maintenance" : deptName, priority: "medium" });
+        setForm({ problem: "", location: "", requester: currentUserName, assignedTo: "", department: deptName, priority: "medium" });
         break;
       case "event":
-        setForm({ title: "", category: EVENT_CATEGORIES[0], department: deptName, date: "Mañana", time: "09:00 AM", location: "Sede Kalahari", participants: "Equipo Kalahari", coordinator: currentUserName });
+        setForm({ title: "", category: EVENT_CATEGORIES[0], department: deptName, date: "", time: "", location: "", participants: "", coordinator: currentUserName });
         break;
       case "fund":
         setForm({ title: "", amount: "", department: deptName, urgency: "medium" });
@@ -154,7 +154,7 @@ export default function ManagementActivityModal({
               <>
                 <div>
                   <label className={labelClass}>Nombre de la tarea *</label>
-                  <input type="text" required value={form.title || ""} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Ej: Revisar válvulas de riego" className={inputClass} />
+                  <input type="text" required value={form.title || ""} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Nombre de la tarea" className={inputClass} />
                 </div>
                 <div>
                   <label className={labelClass}>Descripción breve</label>
@@ -164,6 +164,7 @@ export default function ManagementActivityModal({
                   <div>
                     <label className={labelClass}>Departamento</label>
                     <select value={form.department || defaultDeptName} onChange={(e) => setForm({ ...form, department: e.target.value })} className={inputClass}>
+                      <option value="">Sin departamento</option>
                       {departments.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
                     </select>
                   </div>
@@ -193,7 +194,7 @@ export default function ManagementActivityModal({
               <>
                 <div>
                   <label className={labelClass}>Nombre del proyecto *</label>
-                  <input type="text" required value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ej: Terminación casa de Kelly" className={inputClass} />
+                  <input type="text" required value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Nombre del proyecto" className={inputClass} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -203,13 +204,14 @@ export default function ManagementActivityModal({
                   <div>
                     <label className={labelClass}>Departamento</label>
                     <select value={form.department || defaultDeptName} onChange={(e) => setForm({ ...form, department: e.target.value })} className={inputClass}>
+                      <option value="">Sin departamento</option>
                       {departments.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
                     </select>
                   </div>
                 </div>
                 <div>
                   <label className={labelClass}>Colaboradores (separados por coma)</label>
-                  <input type="text" value={form.collaborators || ""} onChange={(e) => setForm({ ...form, collaborators: e.target.value })} placeholder="Ej: Raúl Méndez, David Peña" className={inputClass} />
+                  <input type="text" value={form.collaborators || ""} onChange={(e) => setForm({ ...form, collaborators: e.target.value })} placeholder="Añadir colaboradores" className={inputClass} />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -242,6 +244,7 @@ export default function ManagementActivityModal({
                   <div>
                     <label className={labelClass}>Departamento</label>
                     <select value={form.department || defaultDeptName} onChange={(e) => setForm({ ...form, department: e.target.value })} className={inputClass}>
+                      <option value="">Sin departamento</option>
                       {departments.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
                     </select>
                   </div>
@@ -272,7 +275,8 @@ export default function ManagementActivityModal({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={labelClass}>Departamento</label>
-                    <select value={form.department || "Maintenance"} onChange={(e) => setForm({ ...form, department: e.target.value })} className={inputClass}>
+                    <select value={form.department || defaultDeptName} onChange={(e) => setForm({ ...form, department: e.target.value })} className={inputClass}>
+                      <option value="">Sin departamento</option>
                       {departments.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
                     </select>
                   </div>
@@ -328,11 +332,12 @@ export default function ManagementActivityModal({
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className={labelClass}>Importe *</label>
-                    <input type="text" required value={form.amount || ""} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="$500.00 / 2.000 STN" className={inputClass} />
+                    <input type="text" required value={form.amount || ""} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="Importe solicitado" className={inputClass} />
                   </div>
                   <div>
                     <label className={labelClass}>Departamento</label>
                     <select value={form.department || defaultDeptName} onChange={(e) => setForm({ ...form, department: e.target.value })} className={inputClass}>
+                      <option value="">Sin departamento</option>
                       {departments.map((d) => <option key={d.id} value={d.name}>{d.name}</option>)}
                     </select>
                   </div>

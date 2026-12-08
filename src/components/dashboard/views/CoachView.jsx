@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
+import { animate, createTimeline, stagger } from "animejs";
 import {
   Bot,
   Send,
@@ -19,11 +20,15 @@ import {
   ArrowUpRight,
   Info,
   Loader2,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { ROLES } from "../../../data/dashboardData";
 import CoachActionCard from "../coach/CoachActionCard";
 import CoachContextPanel from "../coach/CoachContextPanel";
 import CoachVoiceModal from "../coach/CoachVoiceModal";
+import { useI18n } from "../../../i18n/I18nContext";
+import { phase1Api } from "../../../services/phase1Api";
 
 const HISTORY_FILTERS = ["Todos", "Tema", "Persona", "Proyecto", "Negocio"];
 
@@ -36,13 +41,24 @@ const WORKFLOW_DESTINATIONS = {
   issue: { nav: "management", sectionName: "Gestión (Incidencias)" },
 };
 
-const COACH_STORAGE_KEY = "kalahari_coach_sessions_v3";
-
 function getTimeGreeting() {
   const h = new Date().getHours();
   if (h < 12) return "Buenos días";
   if (h < 19) return "Buenas tardes";
   return "Buenas noches";
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || "");
+      const idx = result.indexOf(",");
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error("No se pudo leer el archivo."));
+    reader.readAsDataURL(file);
+  });
 }
 
 function getCurrentTime() {
@@ -52,15 +68,19 @@ function getCurrentTime() {
   });
 }
 
-function loadCoachConversations(initialList) {
-  try {
-    const raw = localStorage.getItem(COACH_STORAGE_KEY);
-    if (!raw) return initialList;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : initialList;
-  } catch {
-    return initialList;
-  }
+function renderFormattedMessageText(text) {
+  if (!text) return null;
+  return String(text)
+    .split(/("[^"]+")/g)
+    .map((part, idx) =>
+      part.startsWith('"') && part.endsWith('"') && part.length >= 2 ? (
+        <strong key={idx} className="font-bold">
+          {part}
+        </strong>
+      ) : (
+        <React.Fragment key={idx}>{part}</React.Fragment>
+      )
+    );
 }
 
 export default function CoachView({
@@ -74,99 +94,38 @@ export default function CoachView({
   maintenance = [],
   reminders = [],
   memoryRecords = [],
+  people = [],
+  conversations = [],
+  onSaveConversations = () => Promise.resolve(false),
   initialPrompt = "",
   onClearInitialPrompt,
   onTriggerFromCoach,
+  onRefreshPhase1Data,
   onNavigateTo,
+  isActive = true,
 }) {
-  const userRole = user?.role || "admin";
-  const currentRole = ROLES.find((r) => r.id === userRole) || ROLES[0];
-  const firstName = user?.name?.split(" ")[0] || "Carlos";
+  const { locale } = useI18n();
+  const userRole = user?.role || "family";
+  const currentRole =
+    ROLES.find((r) => r.id === userRole) ||
+    ROLES.find((r) => r.id === "family");
+  const firstName = user?.name?.split(" ")[0];
 
-  const defaultConversations = useMemo(
-    () => [
-      {
-        id: "conv-new",
-        title: "Nueva sesión de asesoría",
-        category: "Tema",
-        entityTag: "General",
-        dateLabel: "Hoy",
-        updatedAt: "Hoy",
-        pendingFlow: null,
-        messages: [],
-      },
-      {
-        id: "conv-passport",
-        title: "Renovación del pasaporte de Matteo",
-        category: "Persona",
-        entityTag: "Matteo M.",
-        dateLabel: "Ayer",
-        updatedAt: "Ayer, 15:20",
-        pendingFlow: null,
-        messages: [
-          {
-            id: "m-pas-1",
-            sender: "user",
-            timestamp: "15:18",
-            text: "¿Qué documentos necesitamos para renovar el pasaporte de Matteo?",
-          },
-          {
-            id: "m-pas-2",
-            sender: "coach",
-            timestamp: "15:20",
-            recordType: "memory",
-            text: "Según el proceso administrativo registrado, se requieren partida de nacimiento apostillada, pasaportes de los padres y formulario oficial firmado. El pasaporte actual vence el 2 Ene, 2027.",
-            sources: [
-              {
-                id: "PROC-0078",
-                title: "Checklist de nacionalidad y documentación",
-                date: "04 de marzo de 2026",
-                nav: "resources",
-              },
-            ],
-          },
-        ],
-      },
-      {
-        id: "conv-kelly-house",
-        title: "Seguimiento construcción casa de Kelly",
-        category: "Proyecto",
-        entityTag: "Construction",
-        dateLabel: "24 Nov",
-        updatedAt: "24 Nov, 11:10",
-        pendingFlow: null,
-        messages: [
-          {
-            id: "m-kel-1",
-            sender: "user",
-            timestamp: "11:09",
-            text: "¿Qué acordamos con Zeferino sobre la construcción?",
-          },
-          {
-            id: "m-kel-2",
-            sender: "coach",
-            timestamp: "11:10",
-            recordType: "memory",
-            text: "Hecho registrado: con Zeferino se acordó la entrega de acabados interiores, instalación eléctrica y pruebas hidráulicas con pago en dos hitos previa inspección técnica.",
-            sources: [
-              {
-                id: "AG-0041",
-                title: "Acuerdo con Zeferino sobre terminación de construcción",
-                date: "12 de agosto de 2026",
-                nav: "management",
-              },
-            ],
-          },
-        ],
-      },
-    ],
-    []
+  const setConversations = onSaveConversations;
+  const [activeConvId, setActiveConvId] = useState(() => `conv-${Date.now()}`);
+  const draftConversation = useMemo(
+    () => ({
+      id: activeConvId,
+      title: "Nueva sesión de asesoría",
+      category: "Tema",
+      entityTag: "General",
+      dateLabel: "Hoy",
+      updatedAt: "Hoy",
+      pendingFlow: null,
+      messages: [],
+    }),
+    [activeConvId]
   );
-
-  const [conversations, setConversations] = useState(() =>
-    loadCoachConversations(defaultConversations)
-  );
-  const [activeConvId, setActiveConvId] = useState("conv-new");
   const [historySearch, setHistorySearch] = useState("");
   const [historyCategory, setHistoryCategory] = useState("Todos");
 
@@ -178,39 +137,175 @@ export default function CoachView({
   const [coachStatus, setCoachStatus] = useState("ready");
   const [voiceNotice, setVoiceNotice] = useState("");
   const [voiceModalOpen, setVoiceModalOpen] = useState(false);
+  const [isComposerExpanded, setIsComposerExpanded] = useState(false);
 
   const [snoozedIds, setSnoozedIds] = useState([]);
   const [delegatedMap, setDelegatedMap] = useState({});
+  const [newChatAnimKey, setNewChatAnimKey] = useState(0);
 
   const messagesEndRef = useRef(null);
+  const emptyStateRef = useRef(null);
+  const messagesListRef = useRef(null);
+  const typingRef = useRef(null);
+  const newChatIconRef = useRef(null);
+  const sendBtnRef = useRef(null);
+  const sendIconRef = useRef(null);
   const textareaRef = useRef(null);
   const fileInputRef = useRef(null);
   const photoInputRef = useRef(null);
   const recognitionRef = useRef(null);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(conversations));
-    } catch {
-      // Ignorar errores de cuota
-    }
-  }, [conversations]);
-
   const activeConversation =
-    conversations.find((c) => c.id === activeConvId) || conversations[0];
+    conversations.find((c) => c.id === activeConvId) || draftConversation;
+  const prevConvIdRef = useRef(activeConversation.id);
+  const prevMessageIdsRef = useRef(
+    new Set(activeConversation.messages.map((m) => m.id))
+  );
 
   useEffect(() => {
+    if (!isActive) return;
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [activeConversation?.messages?.length, coachStatus]);
+  }, [isActive, activeConversation?.messages?.length, coachStatus]);
+
+  useEffect(() => {
+    if (isActive || coachStatus !== "listening") return;
+    recognitionRef.current?.stop();
+    setCoachStatus("ready");
+  }, [isActive, coachStatus]);
+
+  // Animación interactiva al abrir un chat nuevo / estado inicial
+  useEffect(() => {
+    if (activeConversation.messages.length !== 0 || !emptyStateRef.current) return;
+    const container = emptyStateRef.current;
+    const badge = container.querySelector(".coach-empty-badge");
+    const heading = container.querySelector(".coach-empty-heading");
+    const suggestions = container.querySelectorAll(".coach-empty-sug");
+
+    const tl = createTimeline({ defaults: { ease: "outCubic" } });
+    if (badge) {
+      tl.add(
+        badge,
+        {
+          opacity: [0, 1],
+          scale: [0.75, 1],
+          translateY: [10, 0],
+          duration: 360,
+          ease: "outBack",
+        },
+        0
+      );
+    }
+    if (heading) {
+      tl.add(
+        heading,
+        {
+          opacity: [0, 1],
+          translateY: [14, 0],
+          duration: 340,
+        },
+        70
+      );
+    }
+    if (suggestions.length) {
+      tl.add(
+        suggestions,
+        {
+          opacity: [0, 1],
+          translateY: [12, 0],
+          scale: [0.97, 1],
+          duration: 300,
+          delay: stagger(55),
+        },
+        140
+      );
+    }
+
+    return () => {
+      tl.revert();
+    };
+  }, [activeConversation.id, activeConversation.messages.length, newChatAnimKey]);
+
+  // Animación interactiva de entrada para mensajes nuevos (usuario y Coach)
+  useEffect(() => {
+    const currentMsgs = activeConversation.messages;
+    if (prevConvIdRef.current !== activeConversation.id) {
+      prevConvIdRef.current = activeConversation.id;
+      prevMessageIdsRef.current = new Set(currentMsgs.map((m) => m.id));
+      return;
+    }
+
+    const newMsgs = currentMsgs.filter((m) => !prevMessageIdsRef.current.has(m.id));
+    prevMessageIdsRef.current = new Set(currentMsgs.map((m) => m.id));
+    if (!newMsgs.length || !messagesListRef.current) return;
+
+    const animations = [];
+    newMsgs.forEach((msg) => {
+      const row = messagesListRef.current.querySelector(`[data-msg-id="${msg.id}"]`);
+      if (!row) return;
+      const isUser = msg.sender === "user";
+      const bubble = row.querySelector(".coach-msg-bubble");
+      const avatar = row.querySelector(".coach-msg-avatar");
+
+      if (avatar) {
+        animations.push(
+          animate(avatar, {
+            opacity: [0, 1],
+            scale: [0.7, 1],
+            duration: 280,
+            ease: "outBack",
+          })
+        );
+      }
+      if (bubble) {
+        animations.push(
+          animate(bubble, {
+            opacity: [0, 1],
+            translateY: [14, 0],
+            translateX: [isUser ? 16 : -14, 0],
+            scale: [0.97, 1],
+            duration: 320,
+            ease: "outCubic",
+          })
+        );
+      }
+    });
+
+    return () => {
+      animations.forEach((anim) => anim?.revert?.());
+    };
+  }, [activeConversation.id, activeConversation.messages]);
+
+  // Animación de puntos mientras Coach analiza el mensaje
+  useEffect(() => {
+    if (coachStatus !== "analyzing" || !typingRef.current) return;
+    const dots = typingRef.current.querySelectorAll(".coach-typing-dot");
+    if (!dots.length) return;
+    const anim = animate(dots, {
+      translateY: [0, -5, 0],
+      opacity: [0.35, 1, 0.35],
+      delay: stagger(110),
+      duration: 540,
+      loop: true,
+      ease: "inOutSine",
+    });
+    return () => {
+      anim?.revert?.();
+    };
+  }, [coachStatus]);
 
   useEffect(() => {
     if (!textareaRef.current) return;
+    const minHeight = isComposerExpanded ? 168 : 44;
+    const maxHeight = isComposerExpanded ? 280 : 120;
     textareaRef.current.style.height = "auto";
-    textareaRef.current.style.height = `${Math.min(
-      textareaRef.current.scrollHeight,
-      110
-    )}px`;
-  }, [inputValue]);
+    const nextHeight = Math.max(
+      minHeight,
+      Math.min(textareaRef.current.scrollHeight, maxHeight)
+    );
+    textareaRef.current.style.height = `${nextHeight}px`;
+    textareaRef.current.style.overflowY =
+      textareaRef.current.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [inputValue, isComposerExpanded]);
 
   useEffect(() => {
     if (initialPrompt && initialPrompt.trim()) {
@@ -219,21 +314,21 @@ export default function CoachView({
     }
   }, [initialPrompt]);
 
-  // 4 sugerencias dinámicas limpias adaptadas al rol
+  // Sugerencias generales adaptadas al rol
   const dynamicSuggestions = useMemo(() => {
     const list = [
       "¿Qué debo hacer hoy?",
-      "Muéstrame los proyectos que están atrasados.",
+      "¿Qué proyectos están registrados?",
     ];
     if (userRole === "admin" || userRole === "family") {
       list.push("¿Hay algún documento que deba renovar?");
     } else {
-      list.push("¿Cuándo reparamos por última vez esta bomba?");
+      list.push("¿Qué incidencias están registradas?");
     }
     if (userRole === "admin" || userRole === "finance") {
-      list.push("¿Cuánto gastamos en alimento para gallinas el mes pasado?");
+      list.push("¿Qué solicitudes financieras están registradas?");
     } else {
-      list.push("Quiero organizar una salida a la ciudad mañana.");
+      list.push("Quiero organizar un evento.");
     }
     return list;
   }, [userRole]);
@@ -280,19 +375,7 @@ export default function CoachView({
         whyImportant: "Los trámites consulares requieren preparación anticipada.",
         recommendedAction: "Iniciar checklist de renovación esta semana.",
         resolvePrompt:
-          "Necesito comenzar el registro de nacionalidad portuguesa de Matteo.",
-      });
-    }
-
-    if (userRole === "admin" || userRole === "finance") {
-      recs.push({
-        id: "rec-minimarket",
-        category: "Negocio",
-        severity: "warning",
-        whatHappens: "El Mini Market tiene 3 productos bajo inventario mínimo.",
-        whyImportant: "Previene quiebre de stock en artículos esenciales.",
-        recommendedAction: "Preparar lista de reposición para la próxima compra.",
-        resolvePrompt: "Busca información del inventario del Mini Market.",
+          "Necesito organizar un trámite de documentación familiar.",
       });
     }
 
@@ -316,29 +399,34 @@ export default function CoachView({
   }, [conversations, historySearch, historyCategory]);
 
   const updateConversation = (convId, updater) => {
-    setConversations((prev) =>
-      prev.map((c) => (c.id === convId ? updater(c) : c))
-    );
+    setConversations((previous) => {
+      const current = previous.find((conversation) => conversation.id === convId);
+      const source = current || { ...draftConversation, id: convId };
+      const updated = updater(source);
+      return current
+        ? previous.map((conversation) =>
+            conversation.id === convId ? updated : conversation
+          )
+        : [updated, ...previous];
+    });
   };
 
   const handleNewConversation = () => {
     const newId = `conv-${Date.now()}`;
-    const newConv = {
-      id: newId,
-      title: "Nueva sesión de asesoría",
-      category: "Tema",
-      entityTag: "General",
-      dateLabel: "Hoy",
-      updatedAt: `Hoy, ${getCurrentTime()}`,
-      pendingFlow: null,
-      messages: [],
-    };
-    setConversations((prev) => [newConv, ...prev]);
     setActiveConvId(newId);
     setInputValue("");
     setAttachments([]);
     setCoachStatus("ready");
     setActiveSidePanel(null);
+    setNewChatAnimKey((k) => k + 1);
+    if (newChatIconRef.current) {
+      animate(newChatIconRef.current, {
+        rotate: [0, 90],
+        scale: [1, 1.18, 1],
+        duration: 320,
+        ease: "outBack",
+      });
+    }
   };
 
   const buildDailyBriefingReply = () => {
@@ -350,16 +438,6 @@ export default function CoachView({
         summary: `${reminders[0].title} (${reminders[0].date}).`,
         actionLabel: "Revisar",
         prompt: "¿Hay algún documento que deba renovar?",
-      });
-    }
-    if (userRole === "admin" || userRole === "finance") {
-      const pendingApp = approvals.filter((a) => a.status === "pending").length;
-      items.push({
-        num: items.length + 1,
-        area: "Negocio y Finanzas",
-        summary: `Mini Market con 3 productos en mínimo y ${pendingApp} aprobaciones pendientes.`,
-        actionLabel: "Ver inventario",
-        prompt: "Busca información del inventario del Mini Market.",
       });
     }
     if (events[0]) {
@@ -384,7 +462,9 @@ export default function CoachView({
 
     return {
       recordType: "temporary",
-      text: `${getTimeGreeting()}, ${firstName}. Estas son las prioridades recomendadas para hoy:`,
+      text: items.length
+        ? `${getTimeGreeting()}${firstName ? `, ${firstName}` : ""}. Estas son las prioridades recomendadas para hoy:`
+        : `${getTimeGreeting()}${firstName ? `, ${firstName}` : ""}. No hay registros con pendientes para hoy.`,
       briefing: items.slice(0, 4),
     };
   };
@@ -438,15 +518,15 @@ export default function CoachView({
             payload: {
               title: `Archivar documento: ${firstFile.name}`,
               description: clean || "Documento adjuntado desde Coach.",
-              department: "Household Operations",
-              assignedTo: user?.name || "Carlos Morales",
-              dueDate: "Hoy, 18:00",
+              department: "",
+              assignedTo: user?.name || "",
+              dueDate: "",
               priority: "medium",
             },
             details: [
               { label: "Archivo", value: firstFile.name, editable: false },
               { label: "Acción", value: `Archivar documento: ${firstFile.name}`, fieldKey: "title" },
-              { label: "Departamento", value: "Household Operations", fieldKey: "department" },
+              { label: "Departamento", value: "", fieldKey: "department" },
             ],
           },
         },
@@ -473,12 +553,7 @@ export default function CoachView({
         ? isDobras
           ? `${numMatch[1]} STN`
           : `$${numMatch[1]}`
-        : "$250.00";
-      const business = lower.includes("gallin")
-        ? "Egg Production"
-        : lower.includes("market")
-        ? "Mini Market"
-        : "Finance";
+        : "";
 
       return {
         category: "Negocio",
@@ -493,14 +568,14 @@ export default function CoachView({
             payload: {
               title: clean,
               amount: amountStr,
-              department: business,
+              department: "",
               urgency: lower.includes("urgente") ? "high" : "medium",
             },
             details: [
-              { label: "Solicitante", value: user?.name || "Carlos Morales", editable: false },
+              { label: "Solicitante", value: user?.name || "Usuario actual", editable: false },
               { label: "Importe", value: amountStr, fieldKey: "amount" },
               { label: "Motivo", value: clean, fieldKey: "title" },
-              { label: "Negocio", value: business, fieldKey: "department" },
+              { label: "Departamento", value: "", fieldKey: "department" },
             ],
           },
         },
@@ -513,7 +588,6 @@ export default function CoachView({
       lower.includes("perdiendo agua") ||
       lower.includes("avería")
     ) {
-      const loc = lower.includes("kelly") ? "Baño de Kelly" : "Casa Principal";
       return {
         category: "Tema",
         reply: {
@@ -526,15 +600,15 @@ export default function CoachView({
             workflowSteps: "Reporte → Revisión → Asignación → Resolución",
             payload: {
               problem: clean,
-              location: loc,
-              assignedTo: "Manuel Rivas",
-              department: "Maintenance",
+              location: "",
+              assignedTo: "",
+              department: "",
               priority: "high",
             },
             details: [
               { label: "Problema", value: clean, fieldKey: "problem" },
-              { label: "Ubicación", value: loc, fieldKey: "location" },
-              { label: "Responsable", value: "Manuel Rivas", fieldKey: "assignedTo" },
+              { label: "Ubicación", value: "", fieldKey: "location" },
+              { label: "Responsable", value: "", fieldKey: "assignedTo" },
             ],
           },
         },
@@ -543,15 +617,11 @@ export default function CoachView({
 
     if (lower.includes("nacionalidad") || (lower.includes("renovar") && lower.includes("pasaporte"))) {
       const personName = lower.includes("matteo") ? "Matteo" : "Miembro familiar";
-      const relevantMem = memoryRecords.find((m) => m.id === "PROC-0078");
       return {
         category: "Persona",
         reply: {
           recordType: "pending_action",
-          text: `Preparé el proyecto administrativo para ${personName} y recuperé el checklist usado anteriormente en Kalahari Memory.`,
-          sources: relevantMem
-            ? [{ id: relevantMem.id, title: relevantMem.title, date: relevantMem.date, nav: relevantMem.nav }]
-            : undefined,
+          text: `No hay un checklist guardado. Preparé un borrador para ${personName}; completa los datos antes de guardarlo.`,
           confirmation: {
             status: "pending",
             workflow: "project",
@@ -559,16 +629,16 @@ export default function CoachView({
             workflowSteps: "Identificación → Checklist documentos → Fechas → Seguimiento",
             payload: {
               name: `Registro de nacionalidad portuguesa de ${personName}`,
-              leader: user?.name || "Carlos Morales",
-              collaborators: "María Morales",
-              department: "Household Operations",
-              dueDate: "30 Dic, 2026",
+              leader: user?.name || "",
+              collaborators: "",
+              department: "",
+              dueDate: "",
               priority: "high",
             },
             details: [
               { label: "Proceso", value: `Registro de nacionalidad portuguesa de ${personName}`, fieldKey: "name" },
-              { label: "Responsable", value: user?.name || "Carlos Morales", fieldKey: "leader" },
-              { label: "Fecha objetivo", value: "30 Dic, 2026", fieldKey: "dueDate" },
+              { label: "Responsable", value: user?.name || "", fieldKey: "leader" },
+              { label: "Fecha objetivo", value: "", fieldKey: "dueDate" },
             ],
           },
         },
@@ -580,26 +650,26 @@ export default function CoachView({
         category: "Tema",
         reply: {
           recordType: "pending_action",
-          text: "Preparé el evento de salida a la ciudad. Edita o confirma para agregarlo al calendario:",
+          text: "Preparé un borrador de evento. Edita o confirma para agregarlo al calendario:",
           confirmation: {
             status: "pending",
             workflow: "event",
-            typeLabel: "Salida a la ciudad",
+            typeLabel: "Nuevo evento",
             workflowSteps: "Fecha → Participantes → Vehículo → Confirmación",
             payload: {
-              title: "Salida a la ciudad",
+              title: clean,
               category: "Salidas a la ciudad",
-              department: "Transportation",
-              date: lower.includes("mañana") ? "Mañana" : "Próximo viernes",
-              time: "08:00 AM",
-              location: "Centro de la ciudad",
-              participants: `${user?.name || "Carlos Morales"}, Juan Pérez`,
+              department: "",
+              date: lower.includes("mañana") ? "Mañana" : "",
+              time: "",
+              location: "",
+              participants: "",
             },
             details: [
-              { label: "Evento", value: "Salida a la ciudad", fieldKey: "title" },
-              { label: "Fecha", value: lower.includes("mañana") ? "Mañana" : "Próximo viernes", fieldKey: "date" },
-              { label: "Hora", value: "08:00 AM", fieldKey: "time" },
-              { label: "Participantes", value: `${user?.name || "Carlos Morales"}, Juan Pérez`, fieldKey: "participants" },
+              { label: "Evento", value: clean, fieldKey: "title" },
+              { label: "Fecha", value: lower.includes("mañana") ? "Mañana" : "", fieldKey: "date" },
+              { label: "Hora", value: "", fieldKey: "time" },
+              { label: "Participantes", value: "", fieldKey: "participants" },
             ],
           },
         },
@@ -640,16 +710,16 @@ export default function CoachView({
             workflowSteps: "Objetivo → Líder → Colaboradores → Seguimiento",
             payload: {
               name: titleGuess,
-              leader: user?.name || "Carlos Morales",
-              collaborators: "Abdou Diallo",
-              department: "Construction",
-              dueDate: "20 Dic, 2026",
+              leader: user?.name || "",
+              collaborators: "",
+              department: "",
+              dueDate: "",
               priority: "high",
             },
             details: [
               { label: "Proyecto", value: titleGuess, fieldKey: "name" },
-              { label: "Líder", value: user?.name || "Carlos Morales", fieldKey: "leader" },
-              { label: "Departamento", value: "Construction", fieldKey: "department" },
+              { label: "Líder", value: user?.name || "", fieldKey: "leader" },
+              { label: "Departamento", value: "", fieldKey: "department" },
             ],
           },
         },
@@ -738,18 +808,19 @@ export default function CoachView({
     };
   };
 
-  const handleSendMessage = (customText) => {
+  const handleSendMessage = async (customText) => {
     const textToSend = (customText ?? inputValue).trim();
     const currentFiles = [...attachments];
     if (!textToSend && currentFiles.length === 0) return;
 
     const time = getCurrentTime();
+    const serializableAttachments = currentFiles.map(({ rawFile, ...meta }) => meta);
     const userMsg = {
       id: `msg-u-${Date.now()}`,
       sender: "user",
       timestamp: time,
       text: textToSend || "Archivo adjunto compartido.",
-      attachments: currentFiles,
+      attachments: serializableAttachments,
     };
 
     const convId = activeConversation.id;
@@ -767,34 +838,221 @@ export default function CoachView({
     setAttachments([]);
     setCoachStatus("analyzing");
 
-    setTimeout(() => {
-      const { category, reply } = interpretMessage(textToSend, currentFiles);
+    if (sendBtnRef.current) {
+      animate(sendBtnRef.current, {
+        scale: [1, 0.92, 1],
+        duration: 240,
+        ease: "outCubic",
+      });
+    }
+    if (sendIconRef.current) {
+      animate(sendIconRef.current, {
+        translateX: [0, 4, 0],
+        translateY: [0, -3, 0],
+        duration: 280,
+        ease: "outCubic",
+      });
+    }
+
+    try {
+      const uploadedFiles = [];
+      for (const item of currentFiles) {
+        if (!item.rawFile) continue;
+        const contentBase64 = await fileToBase64(item.rawFile);
+        const uploaded = await phase1Api.uploadFile({
+          filename: item.name,
+          mimeType: item.rawFile.type || "application/octet-stream",
+          contentBase64,
+        });
+        uploadedFiles.push(uploaded.file?.displayFilename || item.name);
+      }
+
+      if (!textToSend && uploadedFiles.length > 0) {
+        const coachMsg = {
+          id: `msg-c-${Date.now() + 1}`,
+          sender: "coach",
+          timestamp: getCurrentTime(),
+          recordType: "permanent",
+          text: `Archivo${uploadedFiles.length > 1 ? "s" : ""} guardado${uploadedFiles.length > 1 ? "s" : ""} en almacenamiento privado: ${uploadedFiles.join(", ")}. Indícame si deseas crear una tarea o evento relacionado.`,
+        };
+        updateConversation(convId, (conv) => ({
+          ...conv,
+          updatedAt: `Hoy, ${getCurrentTime()}`,
+          messages: [...conv.messages, coachMsg],
+        }));
+        setCoachStatus("ready");
+        return;
+      }
+
+      if (!textToSend) {
+        throw new Error("Escribe un mensaje o adjunta un archivo válido.");
+      }
+
+      const response = await phase1Api.sendCoachMessage({
+        message: textToSend,
+        locale,
+        workflowId: activeConversation.pendingFlow?.workflowId || null,
+      });
+      const card = response.confirmationCard;
+      const workflow = card?.toolName === "create_event" ? "event" : "task";
+      const fieldLabels =
+        workflow === "event"
+          ? [
+              ["title", "Evento"],
+              ["eventDate", "Fecha"],
+              ["eventTime", "Hora"],
+              ["locationName", "Ubicación"],
+              ["coordinatorName", "Coordinador"],
+            ]
+          : [
+              ["title", "Tarea"],
+              ["dueDate", "Fecha límite"],
+              ["ownerName", "Responsable"],
+              ["description", "Descripción"],
+            ];
+      const confirmation = card
+        ? {
+            status: "pending",
+            workflow,
+            workflowId: response.workflowId,
+            typeLabel: card.title,
+            duplicateWarning: card.duplicateWarning || null,
+            workflowSteps: "Revisar datos → Confirmar → Guardar",
+            payload: card.payload || {},
+            details: fieldLabels
+              .filter(([field]) => card.payload?.[field])
+              .map(([field, label]) => ({
+                label,
+                value: card.payload[field],
+                fieldKey: field,
+              })),
+          }
+        : null;
+      const responseItems = response.results || [
+        ...(response.brief?.tasks || []).map((item) => ({
+          ...item,
+          entityType: "task",
+          detail: item.dueDate,
+        })),
+        ...(response.brief?.events || []).map((item) => ({
+          ...item,
+          entityType: "event",
+          detail: item.eventDate,
+        })),
+      ];
+      const resultItems = responseItems.map((item) => {
+        const typeLabel =
+          {
+            person: "Persona",
+            location: "Ubicación",
+            task: "Tarea",
+            event: "Evento",
+          }[item.entityType] || "Registro";
+        return {
+          title: item.title,
+          badge: typeLabel,
+          meta: item.detail || typeLabel,
+          nav:
+            item.entityType === "person"
+              ? "people"
+              : item.entityType === "location"
+                ? "locations"
+                : item.entityType === "event"
+                  ? "calendar"
+                  : "management",
+        };
+      });
       const coachMsg = {
         id: `msg-c-${Date.now() + 1}`,
         sender: "coach",
         timestamp: getCurrentTime(),
-        ...reply,
+        recordType: confirmation ? "pending_action" : "temporary",
+        text: [
+          uploadedFiles.length
+            ? `Adjunto guardado: ${uploadedFiles.join(", ")}.`
+            : "",
+          response.reply,
+        ]
+          .filter(Boolean)
+          .join(" "),
+        ...(confirmation ? { confirmation } : {}),
+        ...(resultItems.length ? { structuredList: resultItems } : {}),
       };
       updateConversation(convId, (conv) => ({
         ...conv,
-        category: conv.messages.length <= 1 ? category : conv.category,
+        category: conv.messages.length <= 1 ? "Tema" : conv.category,
         updatedAt: `Hoy, ${getCurrentTime()}`,
+        pendingFlow:
+          response.state === "needs_info" || response.state === "awaiting_confirmation"
+            ? { workflowId: response.workflowId }
+            : null,
         messages: [...conv.messages, coachMsg],
       }));
-      setCoachStatus(reply.confirmation ? "waiting" : "ready");
-    }, 260);
+      setCoachStatus(confirmation ? "waiting" : "ready");
+    } catch (error) {
+      const message = error?.message || "Error desconocido.";
+      window.dispatchEvent(
+        new CustomEvent("kalahari:backend-error", {
+          detail: { message: `No se pudo enviar el mensaje a Kalahari Coach. ${message}` },
+        })
+      );
+      updateConversation(convId, (conv) => ({
+        ...conv,
+        updatedAt: `Hoy, ${getCurrentTime()}`,
+        messages: [
+          ...conv.messages,
+          {
+            id: `msg-c-${Date.now() + 1}`,
+            sender: "coach",
+            timestamp: getCurrentTime(),
+            recordType: "temporary",
+            text: `No pude completar la solicitud. ${message}`,
+          },
+        ],
+      }));
+      setCoachStatus("ready");
+    }
   };
 
-  const handleConfirmCard = (messageId, updatedConfirmation) => {
-    if (onTriggerFromCoach) {
-      onTriggerFromCoach(updatedConfirmation.workflow, updatedConfirmation.payload);
-    }
+  const handleConfirmCard = async (messageId, updatedConfirmation) => {
     const dest =
       WORKFLOW_DESTINATIONS[updatedConfirmation.workflow] ||
       WORKFLOW_DESTINATIONS.task;
 
+    try {
+      if (updatedConfirmation.workflowId) {
+        await phase1Api.confirmCoachWorkflow(
+          updatedConfirmation.workflowId,
+          updatedConfirmation.payload
+        );
+        try {
+          await onRefreshPhase1Data?.();
+        } catch (error) {
+          window.dispatchEvent(
+            new CustomEvent("kalahari:backend-error", {
+              detail: {
+                message: `La acción se guardó, pero no se pudo actualizar la vista. ${error?.message || "Recarga los datos."}`,
+              },
+            })
+          );
+        }
+      } else if (onTriggerFromCoach) {
+        onTriggerFromCoach(updatedConfirmation.workflow, updatedConfirmation.payload);
+      }
+    } catch (error) {
+      window.dispatchEvent(
+        new CustomEvent("kalahari:backend-error", {
+          detail: {
+            message: `No se pudo confirmar la acción de Kalahari Coach. ${error?.message || "Inténtalo de nuevo."}`,
+          },
+        })
+      );
+      return;
+    }
+
     updateConversation(activeConversation.id, (conv) => ({
       ...conv,
+      pendingFlow: null,
       messages: conv.messages.map((m) =>
         m.id === messageId
           ? {
@@ -813,9 +1071,26 @@ export default function CoachView({
     setCoachStatus("ready");
   };
 
-  const handleCancelCard = (messageId) => {
+  const handleCancelCard = async (messageId) => {
+    const message = activeConversation.messages.find((item) => item.id === messageId);
+    try {
+      if (message?.confirmation?.workflowId) {
+        await phase1Api.cancelCoachWorkflow(message.confirmation.workflowId);
+      }
+    } catch (error) {
+      window.dispatchEvent(
+        new CustomEvent("kalahari:backend-error", {
+          detail: {
+            message: `No se pudo cancelar el flujo de Kalahari Coach. ${error?.message || "Inténtalo de nuevo."}`,
+          },
+        })
+      );
+      return;
+    }
+
     updateConversation(activeConversation.id, (conv) => ({
       ...conv,
+      pendingFlow: null,
       messages: conv.messages.map((m) =>
         m.id === messageId
           ? { ...m, confirmation: { ...m.confirmation, status: "cancelled" } }
@@ -832,6 +1107,7 @@ export default function CoachView({
       name: f.name || "captura.png",
       size: `${Math.max(1, Math.round(f.size / 1024))} KB`,
       isImage: f.type.startsWith("image/"),
+      rawFile: f,
     }));
     setAttachments((prev) => [...prev, ...mapped]);
   };
@@ -897,9 +1173,10 @@ export default function CoachView({
   };
 
   const isEmptySession = activeConversation.messages.length === 0;
+  const RootContainer = isActive ? "main" : "div";
 
   return (
-    <main className="flex-1 w-full px-4 sm:px-6 py-3 flex flex-col min-h-0 overflow-hidden">
+    <RootContainer className="flex-1 w-full px-4 sm:px-6 py-3 flex flex-col min-h-0 overflow-hidden">
       <div className="flex gap-3.5 flex-1 min-h-0 overflow-hidden">
         {/* ÁREA PRINCIPAL DE CONVERSACIÓN (ocupa todo el protagonismo) */}
         <section className="flex-1 min-w-0 bg-white border border-[#E5DFD7] rounded-xl flex flex-col h-full min-h-0 overflow-hidden">
@@ -926,7 +1203,7 @@ export default function CoachView({
                 onClick={handleNewConversation}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#A35232] hover:bg-[#8B4522] text-white text-xs font-semibold transition-colors"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus ref={newChatIconRef} className="w-3.5 h-3.5" />
                 <span>Nuevo chat</span>
               </button>
 
@@ -989,20 +1266,25 @@ export default function CoachView({
           {/* Lienzo de conversación limpio y sereno */}
           <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-6 bg-[#FDFBF9]">
             {isEmptySession ? (
-              <div className="max-w-xl mx-auto h-full flex flex-col justify-center space-y-6">
+              <div
+                ref={emptyStateRef}
+                className="max-w-xl mx-auto h-full flex flex-col justify-center space-y-6"
+              >
                 <div className="text-center space-y-2">
-                  <div className="w-10 h-10 rounded-lg bg-[#A35232] text-white flex items-center justify-center mx-auto">
+                  <div className="coach-empty-badge w-10 h-10 rounded-lg bg-[#A35232] text-white flex items-center justify-center mx-auto">
                     <Bot className="w-5 h-5" />
                   </div>
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#A35232]">
-                    Kalahari Coach
-                  </p>
-                  <h1 className="headline-font text-2xl sm:text-[26px] font-medium text-[#231B18] leading-snug">
-                    {getTimeGreeting()}, {firstName}. ¿En qué puedo ayudarte hoy?
-                  </h1>
-                  <p className="text-xs text-[#6E655E]">
-                    Tu asesor personal para organizar, resolver y mejorar todo lo que haces.
-                  </p>
+                  <div className="coach-empty-heading space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-widest text-[#A35232]">
+                      Kalahari Coach
+                    </p>
+                    <h1 className="headline-font text-2xl sm:text-[26px] font-medium text-[#231B18] leading-snug">
+                      {getTimeGreeting()}{firstName ? `, ${firstName}` : ""}. ¿En qué puedo ayudarte hoy?
+                    </h1>
+                    <p className="text-xs text-[#6E655E]">
+                      Tu asesor personal para organizar, resolver y mejorar todo lo que haces.
+                    </p>
+                  </div>
                 </div>
 
                 {/* 4 sugerencias limpias adaptadas al perfil */}
@@ -1012,7 +1294,7 @@ export default function CoachView({
                       key={idx}
                       type="button"
                       onClick={() => handleSendMessage(sug)}
-                      className="text-left px-3.5 py-3 rounded-lg bg-white hover:bg-[#FAF7F3] border border-[#E5DFD7] hover:border-[#A35232] text-xs font-medium text-[#231B18] transition-colors flex items-center justify-between gap-2 group"
+                      className="coach-empty-sug text-left px-3.5 py-3 rounded-lg bg-white hover:bg-[#FAF7F3] border border-[#E5DFD7] hover:border-[#A35232] text-xs font-medium text-[#231B18] transition-colors flex items-center justify-between gap-2 group"
                     >
                       <span className="leading-snug">{sug}</span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-[#A8A29E] group-hover:text-[#A35232] flex-shrink-0" />
@@ -1021,30 +1303,33 @@ export default function CoachView({
                 </div>
               </div>
             ) : (
-              <div className="max-w-2xl mx-auto space-y-4">
+              <div ref={messagesListRef} className="max-w-2xl mx-auto space-y-4">
                 {activeConversation.messages.map((msg) => {
                   const isUser = msg.sender === "user";
                   return (
                     <div
                       key={msg.id}
+                      data-msg-id={msg.id}
                       className={`flex items-start gap-2.5 ${
                         isUser ? "justify-end" : "justify-start"
                       }`}
                     >
                       {!isUser && (
-                        <div className="w-7 h-7 rounded-md bg-[#231B18] text-white flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <div className="coach-msg-avatar w-7 h-7 rounded-md bg-[#231B18] text-white flex items-center justify-center flex-shrink-0 mt-0.5">
                           <Bot className="w-3.5 h-3.5" />
                         </div>
                       )}
 
                       <div
-                        className={`max-w-[88%] sm:max-w-[80%] rounded-lg px-4 py-3 text-[13px] leading-relaxed ${
+                        className={`coach-msg-bubble max-w-[88%] sm:max-w-[80%] rounded-lg px-4 py-3 text-[13px] leading-relaxed ${
                           isUser
                             ? "bg-[#A35232] text-white"
                             : "bg-white border border-[#E5DFD7] text-[#231B18]"
                         }`}
                       >
-                        <p className="whitespace-pre-line">{msg.text}</p>
+                        <p className="whitespace-pre-line">
+                          {renderFormattedMessageText(msg.text)}
+                        </p>
 
                         {/* Adjuntos */}
                         {msg.attachments && msg.attachments.length > 0 && (
@@ -1181,6 +1466,18 @@ export default function CoachView({
                     </div>
                   );
                 })}
+                {coachStatus === "analyzing" && (
+                  <div ref={typingRef} className="flex items-start gap-2.5 justify-start">
+                    <div className="w-7 h-7 rounded-md bg-[#231B18] text-white flex items-center justify-center flex-shrink-0 mt-0.5">
+                      <Bot className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="rounded-lg bg-white border border-[#E5DFD7] px-4 py-3 flex items-center gap-1.5">
+                      <span className="coach-typing-dot w-1.5 h-1.5 rounded-full bg-[#A35232]" />
+                      <span className="coach-typing-dot w-1.5 h-1.5 rounded-full bg-[#A35232]" />
+                      <span className="coach-typing-dot w-1.5 h-1.5 rounded-full bg-[#A35232]" />
+                    </div>
+                  </div>
+                )}
                 <div ref={messagesEndRef} />
               </div>
             )}
@@ -1261,66 +1558,102 @@ export default function CoachView({
               }}
             />
 
-            <div className="max-w-2xl mx-auto flex items-end gap-2 bg-[#FAF8F5] border border-[#D8CFC4] focus-within:border-[#A35232] focus-within:bg-white rounded-lg p-1.5 transition-colors">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="w-8 h-8 rounded-md text-[#6E655E] hover:bg-[#EFE9E1] hover:text-[#231B18] flex items-center justify-center flex-shrink-0"
-                title="Adjuntar documento"
-              >
-                <Paperclip className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="w-8 h-8 rounded-md text-[#6E655E] hover:bg-[#EFE9E1] hover:text-[#231B18] flex items-center justify-center flex-shrink-0"
-                title="Fotografía"
-              >
-                <Camera className="w-4 h-4" />
-              </button>
-
+            <div className="max-w-2xl mx-auto bg-[#FAF8F5] border border-[#D8CFC4] focus-within:border-[#A35232] focus-within:bg-white rounded-xl transition-colors">
               <textarea
                 ref={textareaRef}
-                rows={1}
+                rows={2}
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onPaste={handlePaste}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                     e.preventDefault();
                     handleSendMessage();
                   }
                 }}
                 placeholder="Cuéntame qué necesitas, qué problema tienes o qué quieres organizar..."
-                className="flex-1 bg-transparent px-1.5 py-1.5 text-[13px] text-[#231B18] placeholder:text-[#8C837A] focus:outline-none resize-none leading-snug"
+                className="w-full bg-transparent px-3.5 pt-3 pb-1.5 text-[13px] text-[#231B18] placeholder:text-[#8C837A] border-0 outline-none focus:outline-none focus-visible:outline-none focus:ring-0 resize-none leading-relaxed transition-[height] duration-150"
               />
 
-              <button
-                type="button"
-                onClick={handleToggleVoiceDictation}
-                className={`w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 transition-colors ${
-                  coachStatus === "listening"
-                    ? "bg-[#B91C1C] text-white"
-                    : "text-[#6E655E] hover:bg-[#EFE9E1] hover:text-[#231B18]"
-                }`}
-                title="Mensaje de voz"
-              >
-                {coachStatus === "listening" ? (
-                  <MicOff className="w-4 h-4" />
-                ) : (
-                  <Mic className="w-4 h-4" />
-                )}
-              </button>
+              <div className="px-2.5 pb-2 pt-1 flex items-center justify-between gap-2 border-t border-[#EDE7DF]/70">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-8 h-8 rounded-md text-[#6E655E] hover:bg-[#EFE9E1] hover:text-[#231B18] flex items-center justify-center flex-shrink-0 transition-colors"
+                    title="Adjuntar documento"
+                  >
+                    <Paperclip className="w-4 h-4" />
+                  </button>
 
-              <button
-                type="submit"
-                disabled={!inputValue.trim() && attachments.length === 0}
-                className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-md bg-[#A35232] hover:bg-[#8B4522] disabled:opacity-40 text-white text-xs font-semibold transition-colors flex-shrink-0"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Enviar</span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="w-8 h-8 rounded-md text-[#6E655E] hover:bg-[#EFE9E1] hover:text-[#231B18] flex items-center justify-center flex-shrink-0 transition-colors"
+                    title="Fotografía"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleVoiceDictation}
+                    className={`w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 transition-colors ${
+                      coachStatus === "listening"
+                        ? "bg-[#B91C1C] text-white"
+                        : "text-[#6E655E] hover:bg-[#EFE9E1] hover:text-[#231B18]"
+                    }`}
+                    title="Mensaje de voz"
+                  >
+                    {coachStatus === "listening" ? (
+                      <MicOff className="w-4 h-4" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsComposerExpanded((prev) => !prev)}
+                    aria-pressed={isComposerExpanded}
+                    className={`w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0 transition-colors ${
+                      isComposerExpanded
+                        ? "bg-[#231B18] text-white"
+                        : "text-[#6E655E] hover:bg-[#EFE9E1] hover:text-[#231B18]"
+                    }`}
+                    title={isComposerExpanded ? "Contraer editor" : "Expandir editor"}
+                  >
+                    {isComposerExpanded ? (
+                      <Minimize2 className="w-4 h-4" />
+                    ) : (
+                      <Maximize2 className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[10.5px] text-[#8C837A]">
+                    <kbd className="px-1.5 py-0.5 rounded bg-[#EDE7DF] text-[#4A433E] font-mono text-[10px]">
+                      Ctrl
+                    </kbd>
+                    <span>+</span>
+                    <kbd className="px-1.5 py-0.5 rounded bg-[#EDE7DF] text-[#4A433E] font-mono text-[10px]">
+                      Enter
+                    </kbd>
+                    <span>para enviar</span>
+                  </span>
+
+                  <button
+                    ref={sendBtnRef}
+                    type="submit"
+                    disabled={!inputValue.trim() && attachments.length === 0}
+                    className="inline-flex items-center justify-center gap-1.5 h-8 px-3.5 rounded-md bg-[#A35232] hover:bg-[#8B4522] disabled:opacity-40 text-white text-xs font-semibold transition-colors flex-shrink-0"
+                  >
+                    <Send ref={sendIconRef} className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Enviar</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </form>
         </section>
@@ -1407,6 +1740,7 @@ export default function CoachView({
             <CoachContextPanel
               userRole={userRole}
               roleLabel={currentRole?.label || "Miembro"}
+              people={people}
               metrics={metrics}
               reminders={reminders}
               proactiveRecommendations={proactiveRecommendations}
@@ -1423,8 +1757,8 @@ export default function CoachView({
                   onTriggerFromCoach("task", {
                     title: `Seguimiento delegado: ${rec.whatHappens}`,
                     assignedTo: person,
-                    department: "Household Operations",
-                    dueDate: "Hoy, 18:00",
+                    department: "",
+                    dueDate: "",
                     priority: "high",
                   });
                 }
@@ -1448,6 +1782,7 @@ export default function CoachView({
               <CoachContextPanel
                 userRole={userRole}
                 roleLabel={currentRole?.label || "Miembro"}
+                people={people}
                 metrics={metrics}
                 reminders={reminders}
                 proactiveRecommendations={proactiveRecommendations}
@@ -1464,8 +1799,8 @@ export default function CoachView({
                     onTriggerFromCoach("task", {
                       title: `Seguimiento delegado: ${rec.whatHappens}`,
                       assignedTo: person,
-                      department: "Household Operations",
-                      dueDate: "Hoy, 18:00",
+                      department: "",
+                      dueDate: "",
                       priority: "high",
                     });
                   }
@@ -1520,6 +1855,6 @@ export default function CoachView({
           setTimeout(() => textareaRef.current?.focus(), 60);
         }}
       />
-    </main>
+    </RootContainer>
   );
 }
