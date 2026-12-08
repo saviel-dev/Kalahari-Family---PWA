@@ -1,4 +1,5 @@
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import {
   generateId,
@@ -42,6 +43,39 @@ function parseCookies(cookieHeader = "") {
 }
 
 function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
+  if (req.body !== undefined) {
+    if (req.body === null || req.body === "") {
+      return Promise.resolve({});
+    }
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.length > maxBytes) {
+        return Promise.reject(
+          Object.assign(new Error("Cuerpo de solicitud demasiado grande."), { statusCode: 413 })
+        );
+      }
+      try {
+        return Promise.resolve(JSON.parse(req.body.toString("utf8")));
+      } catch {
+        return Promise.reject(Object.assign(new Error("JSON inválido."), { statusCode: 400 }));
+      }
+    }
+    if (typeof req.body === "string") {
+      if (Buffer.byteLength(req.body, "utf8") > maxBytes) {
+        return Promise.reject(
+          Object.assign(new Error("Cuerpo de solicitud demasiado grande."), { statusCode: 413 })
+        );
+      }
+      try {
+        return Promise.resolve(JSON.parse(req.body));
+      } catch {
+        return Promise.reject(Object.assign(new Error("JSON inválido."), { statusCode: 400 }));
+      }
+    }
+    if (typeof req.body === "object") {
+      return Promise.resolve(req.body);
+    }
+  }
+
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -136,8 +170,11 @@ export function createPhase1Server({
   const store = createStore({ dbPath });
   const effectiveSecret =
     signingSecret || process.env.KALAHARI_SIGNING_SECRET || generateOpaqueToken(32);
+  const defaultStorageDir = process.env.VERCEL
+    ? path.join(os.tmpdir(), "kalahari-data", "objects")
+    : path.resolve(process.cwd(), ".kalahari-data", "objects");
   const objectStorage = new LocalObjectStorage({
-    baseDir: storageDir || path.resolve(process.cwd(), ".kalahari-data", "objects"),
+    baseDir: storageDir || defaultStorageDir,
     signingSecret: effectiveSecret,
   });
   const aiService = createAiService({ primaryProvider: aiProvider });
@@ -211,7 +248,7 @@ export function createPhase1Server({
     return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
   }
 
-  const server = http.createServer(async (req, res) => {
+  const requestHandler = async (req, res) => {
     try {
       const token = extractSessionToken(req);
       if (token) {
@@ -1552,10 +1589,13 @@ export function createPhase1Server({
         error: status === 500 ? "Error interno del servidor." : error.message,
       });
     }
-  });
+  };
+
+  const server = http.createServer(requestHandler);
 
   return {
     server,
+    handler: requestHandler,
     store,
     objectStorage,
     aiService,

@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { createRequire } from "node:module";
 import { PERMISSIONS, ROLE_DEFINITIONS } from "../auth/rbac.js";
+
+const require = createRequire(import.meta.url);
+
+function loadDatabaseSync() {
+  const { DatabaseSync } = require("node:sqlite");
+  return DatabaseSync;
+}
 
 const SQLITE_SCHEMA = `
 PRAGMA foreign_keys = ON;
@@ -446,6 +453,7 @@ export class SqliteStore {
     if (dbPath !== ":memory:") {
       fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
     }
+    const DatabaseSync = loadDatabaseSync();
     this.db = new DatabaseSync(dbPath);
     this.db.exec(SQLITE_SCHEMA);
     this.seedReferenceRoles();

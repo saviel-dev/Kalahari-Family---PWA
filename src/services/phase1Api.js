@@ -28,7 +28,13 @@ async function apiRequest(path, { method = "GET", body, token } = {}) {
     data = {};
   }
   if (!response.ok) {
-    const error = new Error(data.error || `Error de API (${response.status})`);
+    const rawError = data?.error;
+    const message =
+      (typeof rawError === "string" && rawError.trim()) ||
+      (typeof rawError?.message === "string" && rawError.message.trim()) ||
+      (typeof data?.message === "string" && data.message.trim()) ||
+      `Error de API (${response.status})`;
+    const error = new Error(message);
     error.statusCode = response.status;
     throw error;
   }
