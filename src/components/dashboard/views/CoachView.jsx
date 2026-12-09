@@ -888,10 +888,19 @@ export default function CoachView({
         throw new Error("Escribe un mensaje o adjunta un archivo válido.");
       }
 
+      const history = activeConversation.messages
+        .slice(-8)
+        .filter((msg) => typeof msg.text === "string" && msg.text.trim())
+        .map((msg) => ({
+          role: msg.sender === "user" ? "user" : "model",
+          text: msg.text.trim().slice(0, 1000),
+        }));
+
       const response = await phase1Api.sendCoachMessage({
         message: textToSend,
         locale,
         workflowId: activeConversation.pendingFlow?.workflowId || null,
+        history,
       });
       const card = response.confirmationCard;
       const workflow = card?.toolName === "create_event" ? "event" : "task";

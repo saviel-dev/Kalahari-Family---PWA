@@ -31,9 +31,74 @@ const FIELD_PROMPTS = {
   },
 };
 
+const LOCALIZED_COPY = {
+  es: {
+    confirmTaskTitle: "Confirmar nueva tarea",
+    confirmEventTitle: "Confirmar nuevo evento",
+    dateLabel: "Fecha",
+    ownerLabel: "Responsable",
+    duplicateWarning: (title) =>
+      `Ya existe un registro similar ("${title}"). Confirma solo si deseas crear uno adicional.`,
+    preparedRecord: "He preparado el registro. Revisa y confirma para guardarlo.",
+    dailyBrief: (t, e) =>
+      `Tienes ${t} tarea${t === 1 ? "" : "s"} pendiente${t === 1 ? "" : "s"} y ${e} evento${e === 1 ? "" : "s"} programado${e === 1 ? "" : "s"}.`,
+    searchFound: (n) => `Encontré ${n} resultado${n === 1 ? "" : "s"} autorizado${n === 1 ? "" : "s"}.`,
+    searchEmpty: "No encontré registros autorizados que coincidan con tu consulta.",
+    fallbackHelp:
+      "Puedo crear tareas o eventos, buscar registros autorizados o mostrarte tu resumen del día. Indícame qué necesitas.",
+  },
+  en: {
+    confirmTaskTitle: "Confirm new task",
+    confirmEventTitle: "Confirm new event",
+    dateLabel: "Date",
+    ownerLabel: "Owner",
+    duplicateWarning: (title) =>
+      `A similar record already exists ("${title}"). Confirm only if you want to create another one.`,
+    preparedRecord: "I've prepared this record for you. Review and confirm to save it.",
+    dailyBrief: (t, e) =>
+      `You have ${t} pending task${t === 1 ? "" : "s"} and ${e} upcoming event${e === 1 ? "" : "s"}.`,
+    searchFound: (n) => `I found ${n} authorized result${n === 1 ? "" : "s"}.`,
+    searchEmpty: "I couldn't find any authorized records matching your query.",
+    fallbackHelp:
+      "I can help you plan your day, create tasks or events, search your household records, or chat through ideas. What would you like to work on?",
+  },
+  pt: {
+    confirmTaskTitle: "Confirmar nova tarefa",
+    confirmEventTitle: "Confirmar novo evento",
+    dateLabel: "Data",
+    ownerLabel: "Responsável",
+    duplicateWarning: (title) =>
+      `Já existe um registo semelhante ("${title}"). Confirme apenas se deseja criar outro.`,
+    preparedRecord: "Preparei o registo para si. Reveja e confirme para guardar.",
+    dailyBrief: (t, e) =>
+      `Tem ${t} tarefa${t === 1 ? "" : "s"} pendente${t === 1 ? "" : "s"} e ${e} evento${e === 1 ? "" : "s"} agendado${e === 1 ? "" : "s"}.`,
+    searchFound: (n) => `Encontrei ${n} resultado${n === 1 ? "" : "s"} autorizado${n === 1 ? "" : "s"}.`,
+    searchEmpty: "Não encontrei registos autorizados que correspondam à sua pesquisa.",
+    fallbackHelp:
+      "Posso criar tarefas ou eventos, pesquisar registos autorizados ou mostrar o resumo do dia. Como posso ajudar?",
+  },
+};
+
 function getLocaleBucket(locale) {
   const code = String(locale || "es").slice(0, 2).toLowerCase();
   return FIELD_PROMPTS[code] ? code : "es";
+}
+
+function detectMessageLanguage(message, fallbackLocale, aiDetectedLang = "") {
+  const aiCode = String(aiDetectedLang || "").slice(0, 2).toLowerCase();
+  if (FIELD_PROMPTS[aiCode]) return aiCode;
+  const text = String(message || "").trim();
+  const lower = text.toLowerCase();
+  if (/[¿¡ñáéíóú]|\b(hola|buenos días|buenas tardes|tarea|mañana|qué|cómo|puedes|ayúdame|necesito|quiero|resumen)\b/i.test(lower)) {
+    return "es";
+  }
+  if (/[ãõç]|\b(olá|bom dia|tarefa|amanhã|preciso|quero|pode|ajudar)\b/i.test(lower)) {
+    return "pt";
+  }
+  if (/\b(hi|hello|hey|please|task|event|tomorrow|today|what|how|can you|help me|could you|schedule|create|plan|thanks|thank you|good morning|good evening)\b/i.test(lower)) {
+    return "en";
+  }
+  return getLocaleBucket(fallbackLocale);
 }
 
 function getMissingFields(toolName, payload) {
@@ -65,7 +130,14 @@ async function buildAuthorizedContext(store, session) {
   );
   const tasks = filterTasksForSession(taskRecords, session);
 
-  return { people, locations, departments, tasks, events };
+  return {
+    userName: session.displayName || "",
+    people,
+    locations,
+    departments,
+    tasks,
+    events,
+  };
 }
 
 function findPotentialDuplicate(toolName, payload, context) {
@@ -124,38 +196,38 @@ function mergeFollowUpAnswer(workflow, message, context) {
   return payload;
 }
 
-function buildConfirmationCard(workflow, duplicate) {
+function buildConfirmationCard(workflow, duplicate, lang = "es") {
+  const copy = LOCALIZED_COPY[lang] || LOCALIZED_COPY.es;
   const isTask = workflow.toolName === "create_task";
   return {
     workflowId: workflow.id,
     toolName: workflow.toolName,
-    title: isTask ? "Confirmar nueva tarea" : "Confirmar nuevo evento",
+    title: isTask ? copy.confirmTaskTitle : copy.confirmEventTitle,
     summary: isTask
-      ? `${workflow.payload.title} · Fecha: ${workflow.payload.dueDate}${
-          workflow.payload.ownerName ? ` · Responsable: ${workflow.payload.ownerName}` : ""
+      ? `${workflow.payload.title} · ${copy.dateLabel}: ${workflow.payload.dueDate}${
+          workflow.payload.ownerName ? ` · ${copy.ownerLabel}: ${workflow.payload.ownerName}` : ""
         }`
-      : `${workflow.payload.title} · Fecha: ${workflow.payload.eventDate}${
+      : `${workflow.payload.title} · ${copy.dateLabel}: ${workflow.payload.eventDate}${
           workflow.payload.eventTime ? ` ${workflow.payload.eventTime}` : ""
         }`,
     payload: workflow.payload,
     confidence: workflow.confidence,
-    duplicateWarning: duplicate
-      ? `Ya existe un registro similar ("${duplicate.title}"). Confirma solo si deseas crear uno adicional.`
-      : null,
+    duplicateWarning: duplicate ? copy.duplicateWarning(duplicate.title) : null,
     actions: ["confirm", "edit", "cancel"],
   };
 }
 
 export function createWorkflowEngine({ store, aiService }) {
   return {
-    async processCoachMessage({ session, message, locale, workflowId = null }) {
+    async processCoachMessage({ session, message, locale, workflowId = null, history = [] }) {
       if (!hasPermission(session.roleCode, PERMISSIONS.COACH_USE)) {
         throw Object.assign(new Error("No tienes permiso para usar Kalahari Coach."), {
           statusCode: 403,
         });
       }
 
-      const lang = getLocaleBucket(locale || session.preferredLocale);
+      let lang = detectMessageLanguage(message, locale || session.preferredLocale);
+      let copy = LOCALIZED_COPY[lang] || LOCALIZED_COPY.es;
       const context = await buildAuthorizedContext(store, session);
 
       // 1. Evaluar primero la intención del mensaje para evitar secuestrar preguntas no relacionadas
@@ -166,6 +238,8 @@ export function createWorkflowEngine({ store, aiService }) {
             session.organizationId,
             session.userId
           );
+
+      let cachedInterpretation = null;
 
       if (
         pendingWorkflow &&
@@ -190,7 +264,8 @@ export function createWorkflowEngine({ store, aiService }) {
           };
         }
 
-        const probeIntent = await aiService.interpretCommand({ message, context });
+        const probeIntent = await aiService.interpretCommand({ message, context, history });
+        cachedInterpretation = probeIntent;
         const isDistinctNewQuery =
           probeIntent.toolName === "daily_brief" ||
           probeIntent.toolName === "search" ||
@@ -229,14 +304,26 @@ export function createWorkflowEngine({ store, aiService }) {
             state: "awaiting_confirmation",
             workflowId: updated.id,
             missingFields: [],
-            reply: "He preparado el registro. Revisa y confirma para guardarlo.",
-            confirmationCard: buildConfirmationCard(updated, duplicate),
+            reply: copy.preparedRecord,
+            confirmationCard: buildConfirmationCard(updated, duplicate, lang),
           };
         }
       }
 
       // 2. Interpretar nuevo comando mediante la capa de IA (con contexto filtrado por permisos)
-      const interpreted = await aiService.interpretCommand({ message, context });
+      const interpreted =
+        cachedInterpretation ||
+        (await aiService.interpretCommand({ message, context, history }));
+      lang = detectMessageLanguage(
+        message,
+        locale || session.preferredLocale,
+        interpreted.detectedLanguage
+      );
+      copy = LOCALIZED_COPY[lang] || LOCALIZED_COPY.es;
+      const aiReply =
+        typeof interpreted.reply === "string" && interpreted.reply.trim()
+          ? interpreted.reply.trim()
+          : "";
 
       if (interpreted.toolName === "daily_brief") {
         const pendingTasks = context.tasks.filter((t) => t.status !== "completed").slice(0, 5);
@@ -245,7 +332,7 @@ export function createWorkflowEngine({ store, aiService }) {
           state: "answered",
           workflowId: null,
           missingFields: [],
-          reply: `Tienes ${pendingTasks.length} tareas pendientes y ${upcomingEvents.length} eventos programados.`,
+          reply: aiReply || copy.dailyBrief(pendingTasks.length, upcomingEvents.length),
           brief: { tasks: pendingTasks, events: upcomingEvents },
           confirmationCard: null,
         };
@@ -272,8 +359,8 @@ export function createWorkflowEngine({ store, aiService }) {
           workflowId: null,
           missingFields: [],
           reply: matches.length
-            ? `Encontré ${matches.length} resultados autorizados.`
-            : "No encontré registros autorizados que coincidan con tu consulta.",
+            ? aiReply || copy.searchFound(matches.length)
+            : copy.searchEmpty,
           results: matches,
           confirmationCard: null,
         };
@@ -311,7 +398,7 @@ export function createWorkflowEngine({ store, aiService }) {
             state: "needs_info",
             workflowId: workflow.id,
             missingFields: missing,
-            reply: FIELD_PROMPTS[lang][missing[0]],
+            reply: aiReply || FIELD_PROMPTS[lang][missing[0]],
             confirmationCard: null,
           };
         }
@@ -321,8 +408,8 @@ export function createWorkflowEngine({ store, aiService }) {
           state: "awaiting_confirmation",
           workflowId: workflow.id,
           missingFields: [],
-          reply: "He preparado el registro. Revisa y confirma para guardarlo.",
-          confirmationCard: buildConfirmationCard(workflow, duplicate),
+          reply: aiReply || copy.preparedRecord,
+          confirmationCard: buildConfirmationCard(workflow, duplicate, lang),
         };
       }
 
@@ -336,11 +423,12 @@ export function createWorkflowEngine({ store, aiService }) {
           missingFields: [],
           outOfScopeDomain: "finance",
           reply:
-            lang === "en"
+            aiReply ||
+            (lang === "en"
               ? `Detected a funds/financial request${amountNote}. Automatic finance workflows are not created as tasks by Coach yet — please submit it in Finance & Businesses.`
               : lang === "pt"
                 ? `Detetei um pedido financeiro${amountNote}. Os fluxos financeiros ainda não são criados pelo Coach — registe-o em Finanças e Negócios.`
-                : `Detecté una solicitud financiera${amountNote}. Para no perder el importe ni registrarla como una tarea genérica, créala desde la sección Finanzas y negocios.`,
+                : `Detecté una solicitud financiera${amountNote}. Para no perder el importe ni registrarla como una tarea genérica, créala desde la sección Finanzas y negocios.`),
           confirmationCard: null,
         };
       }
@@ -352,11 +440,12 @@ export function createWorkflowEngine({ store, aiService }) {
           missingFields: [],
           outOfScopeDomain: "maintenance",
           reply:
-            lang === "en"
+            aiReply ||
+            (lang === "en"
               ? "Detected a maintenance report. Please log it under Management → Maintenance, or ask me explicitly to create a task with a due date."
               : lang === "pt"
                 ? "Detetei um registo de manutenção. Registe-o em Gestão → Manutenção ou peça explicitamente para criar uma tarefa com data."
-                : "Detecté un reporte de mantenimiento. Regístralo en Gestión → Mantenimiento o pídeme explícitamente crear una tarea con fecha.",
+                : "Detecté un reporte de mantenimiento. Regístralo en Gestión → Mantenimiento o pídeme explícitamente crear una tarea con fecha."),
           confirmationCard: null,
         };
       }
@@ -365,8 +454,7 @@ export function createWorkflowEngine({ store, aiService }) {
         state: "answered",
         workflowId: null,
         missingFields: [],
-        reply:
-          "Puedo crear tareas o eventos, buscar registros autorizados o mostrarte tu resumen del día. Indícame qué necesitas.",
+        reply: aiReply || copy.fallbackHelp,
         confirmationCard: null,
       };
     },

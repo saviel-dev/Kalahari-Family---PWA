@@ -1416,11 +1416,21 @@ export function createPhase1Server({
         const session = requireAuth(req);
         const body = await readJsonBody(req);
         const message = assertRequiredString(body.message, "Mensaje", 1, 4000);
+        const history = Array.isArray(body.history)
+          ? body.history
+              .slice(-8)
+              .filter((item) => item && typeof item.text === "string" && item.text.trim())
+              .map((item) => ({
+                role: item.role === "model" ? "model" : "user",
+                text: item.text.trim().slice(0, 1000),
+              }))
+          : [];
         const result = await workflowEngine.processCoachMessage({
           session,
           message,
           locale: body.locale,
           workflowId: body.workflowId || null,
+          history,
         });
         return sendJson(res, 200, result);
       }
