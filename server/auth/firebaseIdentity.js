@@ -14,6 +14,7 @@ export function createFirebaseTokenVerifier({ authProvider = getAdminAuth } = {}
     try {
       auth = await authProvider();
     } catch (error) {
+      console.error("[FirebaseAdmin] authProvider failed:", error?.code || error?.name || "", error?.message || error);
       if (error?.statusCode) throw error;
       throw Object.assign(
         new Error("Firebase Admin no está configurado para validar sesiones."),

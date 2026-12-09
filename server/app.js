@@ -275,6 +275,12 @@ export function createPhase1Server({
           phase: 1,
           persistenceDriver: store.driver,
           aiProvider: aiService.providerName,
+          firebaseAdminConfigured: Boolean(
+            process.env.KALAHARI_FIREBASE_SERVICE_ACCOUNT_JSON ||
+              process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+              (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) ||
+              process.env.GOOGLE_APPLICATION_CREDENTIALS
+          ),
           timestamp: new Date().toISOString(),
         });
       }
