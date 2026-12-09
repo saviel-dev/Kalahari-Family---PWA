@@ -44,6 +44,75 @@ body {
   letter-spacing: -0.025em;
 }
 
+/* Forma orgánica del contenedor de foto en el Hero principal */
+.hero-organic-blob {
+  border-radius: 36% 42% 38% 34% / 30% 34% 38% 32%;
+}
+
+.hero-float-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(231, 224, 216, 0.9);
+  border-radius: 16px;
+  box-shadow:
+    0 24px 48px -14px rgba(35, 27, 24, 0.22),
+    0 10px 20px -8px rgba(35, 27, 24, 0.1);
+}
+
+@keyframes heroFloatGentle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes heroFloatTiltLeft {
+  0%,
+  100% {
+    transform: rotate(-2deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(-2deg) translateY(-3.5px);
+  }
+}
+
+@keyframes heroFloatTiltRight {
+  0%,
+  100% {
+    transform: rotate(2deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(2deg) translateY(-3.5px);
+  }
+}
+
+.hero-float-a {
+  animation: heroFloatGentle 6.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.hero-float-b {
+  animation: heroFloatGentle 7.4s ease-in-out 1.4s infinite;
+  will-change: transform;
+}
+
+.hero-float-sticky-left {
+  animation: heroFloatTiltLeft 6.8s ease-in-out 0.6s infinite;
+  will-change: transform;
+}
+
+.hero-float-sticky-right {
+  animation: heroFloatTiltRight 7.2s ease-in-out 1.8s infinite;
+  will-change: transform;
+}
+
+.hero-float-sticky-bottom {
+  animation: heroFloatGentle 6.6s ease-in-out 2.3s infinite;
+  will-change: transform;
+}
+
 /* Preparación inicial para elementos animados con Anime.js */
 .anim-enter {
   opacity: 0;
@@ -84,7 +153,12 @@ body {
   .anim-enter,
   .ambient-bg,
   .modal-backdrop-animate,
-  .modal-content-animate {
+  .modal-content-animate,
+  .hero-float-a,
+  .hero-float-b,
+  .hero-float-sticky-left,
+  .hero-float-sticky-right,
+  .hero-float-sticky-bottom {
     opacity: 1 !important;
     transform: none !important;
     animation: none !important;
@@ -101,14 +175,14 @@ body {
   justify-content: flex-start;
   width: 36px;
   height: 36px;
-  border: none;
+  border: 1px solid #EAE5DF;
   border-radius: 50%;
   cursor: pointer;
   position: relative;
   overflow: hidden;
-  transition-duration: 0.3s;
-  box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.199);
-  background-color: rgb(255, 65, 65);
+  transition: width 0.3s ease, border-radius 0.3s ease, background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  box-shadow: 0 1px 4px rgba(35, 27, 24, 0.06);
+  background-color: #FAF8F5;
 }
 
 .uiverse-logout-sign {
@@ -124,7 +198,8 @@ body {
 }
 
 .uiverse-logout-sign svg path {
-  fill: white;
+  fill: #3D2B1F;
+  transition: fill 0.25s ease;
 }
 
 .uiverse-logout-text {
@@ -132,8 +207,8 @@ body {
   right: 0%;
   width: 0%;
   opacity: 0;
-  color: white;
-  font-size: 0.85rem;
+  color: #FFFFFF;
+  font-size: 0.8rem;
   font-weight: 600;
   transition-duration: 0.3s;
   text-align: center;
@@ -143,13 +218,19 @@ body {
 .uiverse-logout-btn:hover {
   width: 96px;
   border-radius: 36px;
-  transition-duration: 0.3s;
+  background-color: #A35232;
+  border-color: #A35232;
+  box-shadow: 0 4px 12px rgba(163, 82, 50, 0.25);
 }
 
 .uiverse-logout-btn:hover .uiverse-logout-sign {
   width: 32%;
   transition-duration: 0.3s;
   padding-left: 13px;
+}
+
+.uiverse-logout-btn:hover .uiverse-logout-sign svg path {
+  fill: #FFFFFF;
 }
 
 .uiverse-logout-btn:hover .uiverse-logout-text {
@@ -160,5 +241,110 @@ body {
 }
 
 .uiverse-logout-btn:active {
-  transform: translate(2px, 2px);
+  background-color: #8B4522;
+  border-color: #8B4522;
+  transform: translate(1px, 1px);
+}
+
+/* Botón de búsqueda con expansión suave tipo pill (inspirado en el botón Salir) */
+.kalahari-search-pill {
+  display: flex;
+  align-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background-color: #FAF8F5;
+  border: 1px solid #EAE5DF;
+  overflow: hidden;
+  transition:
+    width 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.25s ease;
+}
+
+.kalahari-search-pill:hover {
+  border-color: #A35232;
+}
+
+.kalahari-search-pill--open {
+  width: 190px;
+  background-color: #FFFFFF;
+  border-color: #A35232;
+  box-shadow: 0 4px 12px rgba(163, 82, 50, 0.14);
+}
+
+@media (min-width: 640px) {
+  .kalahari-search-pill--open {
+    width: 232px;
+  }
+}
+
+.kalahari-search-trigger {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1C1917;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  transition: color 0.2s ease, transform 0.25s ease;
+}
+
+.kalahari-search-pill--open .kalahari-search-trigger {
+  color: #A35232;
+}
+
+.kalahari-search-input {
+  width: 0;
+  opacity: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12px;
+  color: #1C1917;
+  pointer-events: none;
+  transition:
+    width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.22s ease 0.06s,
+    padding 0.25s ease;
+}
+
+.kalahari-search-input::placeholder {
+  color: #78716C;
+}
+
+.kalahari-search-pill--open .kalahari-search-input {
+  width: 100%;
+  opacity: 1;
+  padding-right: 12px;
+  pointer-events: auto;
+}
+
+@keyframes searchDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.search-dropdown-animate {
+  animation: searchDropdownIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kalahari-search-pill,
+  .kalahari-search-input,
+  .search-dropdown-animate {
+    transition: none !important;
+    animation: none !important;
+  }
 }

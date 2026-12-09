@@ -3,6 +3,7 @@ import { createTimeline, stagger } from "animejs";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import logoSvg from "./assets/logo.svg";
 import AuthModal from "./components/AuthModal.jsx";
+import HeroCollage from "./components/HeroCollage.jsx";
 import HouseholdSetup from "./components/HouseholdSetup.jsx";
 import Dashboard from "./components/dashboard/Dashboard.jsx";
 import { firebaseAuth, getFirebaseAuthErrorMessage } from "./firebase";
@@ -102,20 +103,20 @@ function Encabezado({ onOpenAuth }) {
 function PresentacionPrincipal({ onOpenAuth }) {
   return (
     <main
-      className="relative z-10 flex-1 flex flex-col justify-center px-6 sm:px-12 md:px-16 lg:px-24 py-3 sm:py-5"
+      className="relative z-10 flex-1 flex flex-col justify-center px-6 sm:px-12 md:px-16 lg:px-24 py-4 sm:py-6 overflow-x-clip"
       data-purpose="hero-content"
     >
-      <div className="max-w-[1400px] w-full mx-auto">
-        <div className="max-w-[660px]">
+      <div className="max-w-[1400px] w-full mx-auto grid grid-cols-1 lg:grid-cols-[1.02fr_1fr] items-center gap-10 lg:gap-12">
+        <div className="max-w-[560px]">
           <p className="anim-enter anim-hero-eyebrow text-[11px] sm:text-[11.5px] font-semibold tracking-[0.16em] uppercase text-brand-accent mb-2.5 sm:mb-3 select-none">
             Your household, working as one
           </p>
 
-          <h1 className="anim-enter anim-hero-title headline-font text-[36px] sm:text-[46px] md:text-[54px] lg:text-[60px] leading-[1.05] font-medium text-brand-charcoal mb-3.5 sm:mb-4">
+          <h1 className="anim-enter anim-hero-title headline-font text-[38px] sm:text-[48px] md:text-[56px] lg:text-[62px] leading-[1.05] font-medium text-brand-charcoal mb-3.5 sm:mb-4">
             A calmer way to run family&nbsp;life.
           </h1>
 
-          <p className="anim-enter anim-hero-desc text-[14.5px] sm:text-[16px] leading-[1.4] text-brand-muted max-w-[490px] mb-5 sm:mb-6 font-normal">
+          <p className="anim-enter anim-hero-desc text-[14.5px] sm:text-[16px] leading-[1.45] text-brand-muted max-w-[460px] mb-5 sm:mb-6 font-normal">
             Bring people, places, tasks, events, and everyday requests into one
             trusted home—guided by Kalahari Coach.
           </p>
@@ -137,6 +138,8 @@ function PresentacionPrincipal({ onOpenAuth }) {
             </button>
           </div>
         </div>
+
+        <HeroCollage />
       </div>
     </main>
   );
@@ -361,9 +364,9 @@ export default function App() {
         duration: 800,
       },
       onComplete: () => {
-        // Limpiar estilos inline de transform para preservar las transiciones hover/active de Tailwind
+        // Limpiar estilos inline de transform para preservar las transiciones hover/active y flotación CSS
         const interactiveElements = document.querySelectorAll(
-          ".anim-cta-btn, .anim-logo-badge, .anim-auth-action"
+          ".anim-cta-btn, .anim-logo-badge, .anim-auth-action, .anim-hero-card, .anim-hero-sticky"
         );
         interactiveElements.forEach((el) => {
           el.style.transform = "";
@@ -448,6 +451,41 @@ export default function App() {
           ease: "outBack",
         },
         580
+      )
+      .add(
+        ".anim-hero-photo",
+        {
+          opacity: [0, 1],
+          scale: [0.92, 1],
+          translateY: [18, 0],
+          duration: 900,
+          ease: "outCubic",
+        },
+        280
+      )
+      .add(
+        ".anim-hero-sticky",
+        {
+          opacity: [0, 1],
+          scale: [0.82, 1],
+          translateY: [14, 0],
+          duration: 650,
+          delay: stagger(100),
+          ease: "outBack",
+        },
+        480
+      )
+      .add(
+        ".anim-hero-card",
+        {
+          opacity: [0, 1],
+          translateY: [24, 0],
+          scale: [0.95, 1],
+          duration: 750,
+          delay: stagger(130),
+          ease: "outCubic",
+        },
+        540
       )
       .add(
         ".anim-footer",

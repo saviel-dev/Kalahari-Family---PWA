@@ -178,6 +178,7 @@ export default function Dashboard({ user, onLogout }) {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [pendingCoachPrompt, setPendingCoachPrompt] = useState("");
   const searchRootRef = useRef(null);
+  const searchInputRef = useRef(null);
   const notificationsRootRef = useRef(null);
   const { locale, setLocale, t } = useI18n();
 
@@ -1053,7 +1054,7 @@ export default function Dashboard({ user, onLogout }) {
                 </button>
               ))}
             </div>
-            {/* Barra de búsqueda integrada con botón circular */}
+            {/* Barra de búsqueda integrada con expansión animada tipo pill */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1061,15 +1062,38 @@ export default function Dashboard({ user, onLogout }) {
               }}
               className="flex items-center"
             >
-              {searchOpen ? (
-                <div ref={searchRootRef} className="relative flex items-center">
-                  <Search className="w-3.5 h-3.5 text-[#4A433E] absolute left-3.5 pointer-events-none" />
+              <div ref={searchRootRef} className="relative flex items-center">
+                <div
+                  className={`kalahari-search-pill ${
+                    searchOpen ? "kalahari-search-pill--open" : ""
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!searchOpen) {
+                        setSearchOpen(true);
+                        setNotificationsOpen(false);
+                        window.setTimeout(() => searchInputRef.current?.focus(), 60);
+                      } else {
+                        searchInputRef.current?.focus();
+                      }
+                    }}
+                    aria-label="Buscar en Kalahari"
+                    aria-expanded={searchOpen}
+                    aria-controls="header-search-results"
+                    title="Buscar"
+                    className="kalahari-search-trigger"
+                  >
+                    <Search className="w-4 h-4 flex-shrink-0" />
+                  </button>
                   <input
+                    ref={searchInputRef}
                     type="search"
                     aria-label="Buscar en Kalahari"
-                    aria-expanded="true"
+                    aria-expanded={searchOpen}
                     aria-controls="header-search-results"
-                    autoFocus
+                    tabIndex={searchOpen ? 0 : -1}
                     value={searchQuery}
                     onFocus={() => {
                       setSearchOpen(true);
@@ -1077,12 +1101,14 @@ export default function Dashboard({ user, onLogout }) {
                     }}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder={t("header.search_placeholder")}
-                    className="w-44 sm:w-56 pl-9 pr-3.5 py-1.5 text-[12px] bg-[#FAF8F5] border border-[#D5CCC2] rounded-full text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:bg-white focus:border-[#A35232] transition-all"
+                    className="kalahari-search-input"
                   />
+                </div>
+                {searchOpen && (
                   <div
                     id="header-search-results"
                     role="listbox"
-                    className="absolute right-0 top-full z-[60] mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-[#E8E0D8] bg-white shadow-[0_8px_24px_rgba(35,27,24,0.14)]"
+                    className="search-dropdown-animate absolute right-0 top-full z-[60] mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-[#E8E0D8] bg-white shadow-[0_8px_24px_rgba(35,27,24,0.14)]"
                   >
                     <p className="border-b border-[#F0EBE5] px-4 py-2 text-[10px] font-bold uppercase tracking-wide text-[#81756D]">
                       {searchQuery.trim() ? "Resultados" : "Buscar en tus registros"}
@@ -1131,20 +1157,8 @@ export default function Dashboard({ user, onLogout }) {
                       </p>
                     )}
                   </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchOpen(true);
-                    setNotificationsOpen(false);
-                  }}
-                  className="w-9 h-9 rounded-full bg-[#FAF8F5] border border-[#EAE5DF] flex items-center justify-center text-[#1C1917] hover:border-[#A35232] transition-colors"
-                  title="Buscar"
-                >
-                  <Search className="w-4 h-4" />
-                </button>
-              )}
+                )}
+              </div>
             </form>
 
             {/* Botón circular de Notificaciones */}
